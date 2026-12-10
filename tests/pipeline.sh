@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
-adapter="$root/.script/knewrova-hooks/knewrova-sync.sh"
-hooks="$root/.script/knewrova-hooks/bin"
+adapter="$root/.knewrova/knewrova"
+hooks="$root/.knewrova/hooks"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export GIT_AUTHOR_NAME=Tester GIT_AUTHOR_EMAIL=test@example.invalid
@@ -48,16 +48,16 @@ grep -F '![[会議資料 (最終).png|400]]' "$repo/会議.md"
 rm "$tmp/media/$sha.png"
 # Recreate an interrupted staging transaction from its actual journal.
 state=$(g rev-parse --absolute-git-dir)/knewrova-state
-perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+perl "$root/.knewrova/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 journal=$(find "$state" -name 'media-complete-*' | head -1)
 cp "$journal" "$state/media-pending.json"
 cp "$repo/会議.md" "$tmp/rewritten.md"
 printf 'new Obsidian edit\n' >> "$repo/会議.md"
-reject env KNEWROVA_RECOVER_ONLY=1 perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+reject env KNEWROVA_RECOVER_ONLY=1 perl "$root/.knewrova/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 grep -F 'new Obsidian edit' "$repo/会議.md"
 test -f "$state/media-pending.json"
 cp "$tmp/rewritten.md" "$repo/会議.md"
-KNEWROVA_RECOVER_ONLY=1 perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+KNEWROVA_RECOVER_ONLY=1 perl "$root/.knewrova/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 test "$(g write-tree)" = "$index"
 grep -F '![[会議資料 (最終).png|400]]' "$repo/会議.md"
 test ! -e "$state/media-pending.json"
@@ -163,3 +163,25 @@ test "$(cat "$repo/topic.md")" = 'local edit'
 test -z "$(g status --porcelain)"
 test ! -e "$repo/.git/MERGE_HEAD"
 echo 'Automatic pipeline scenarios passed.'
+# Canonical sync holds the pipeline lock across both commands, reentering it.
+g remote remove upstream
+printf 'one click\n' > "$repo/one-click.md"
+bash "$adapter" sync "$repo"
+test "$(git -C "$bare" rev-parse HEAD)" = "$(g rev-parse HEAD)"
+# Ordinary Git mode still has the MyWork guard for every remote name.
+public="$tmp/public.git"
+git init -q --bare -b main "$public"
+init "$tmp/public-client"
+git -C "$tmp/public-client" config core.hooksPath "$hooks"
+git -C "$tmp/public-client" remote add origin "$public"
+git -C "$tmp/public-client" commit --allow-empty -qm safe
+git -C "$tmp/public-client" push -q origin main
+mkdir "$tmp/public-client/MyWork"
+printf private > "$tmp/public-client/MyWork/private.md"
+git -C "$tmp/public-client" add -f MyWork/private.md
+git -C "$tmp/public-client" -c core.hooksPath=/dev/null commit -qm private
+git -C "$tmp/public-client" rm -q MyWork/private.md
+git -C "$tmp/public-client" commit -qm delete-private
+reject git -C "$tmp/public-client" push origin main
+reject git -C "$tmp/public-client" push origin HEAD:refs/heads/new-branch
+echo 'Reentrant sync and private history checks passed.'

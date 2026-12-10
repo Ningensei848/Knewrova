@@ -56,13 +56,21 @@ try {
     Invoke-KnewrovaGit init -q -b main $client
     Invoke-KnewrovaGit -C $client -c user.name=Tester -c user.email=test@example.invalid commit --allow-empty -qm example
     Invoke-KnewrovaGit -C $client remote add origin $bare
+    Invoke-KnewrovaGit -C $client config core.hooksPath (Join-Path $root '.knewrova/hooks')
+    Invoke-KnewrovaGit -C $client config knewrova.pipeline true
+    Invoke-KnewrovaGit -C $client config knewrova.allowedRemote $bare
+    Invoke-KnewrovaGit -C $client config knewrova.allowMain true
+    $bash = Join-Path (Split-Path -Parent (Split-Path -Parent (Get-Command git.exe).Source)) 'bin/bash.exe'
+    $adapter = Join-Path $root '.knewrova/knewrova'
     $first = Open-KnewrovaLock (Join-Path $bare 'knewrova-push.lock')
     try {
         $declined = $false
-        try { & (Join-Path $root '.knewrova/push.ps1') -RepoRoot $client -Remote origin } catch { $declined = $true }
+        & $bash $adapter -C $client push origin
+        $declined = $LASTEXITCODE -ne 0
         if (-not $declined) { throw 'Push proceeded under a held lock.' }
     } finally { $first.Dispose() }
-    & (Join-Path $root '.knewrova/push.ps1') -RepoRoot $client -Remote origin
+    & $bash $adapter -C $client push origin
+    if ($LASTEXITCODE) { throw 'Managed push failed.' }
     if ((Invoke-KnewrovaGit -C $bare rev-parse HEAD) -ne (Invoke-KnewrovaGit -C $client rev-parse HEAD)) {
         throw 'Push did not update the expected repository.'
     }

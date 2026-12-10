@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+LIB_DIR="$(cd -- "$(dirname -- "$0")/../lib" && pwd -P)"
+REAL_GIT=${KNEWROVA_REAL_GIT:-$(command -v git)}
+source "$LIB_DIR/core.sh"
+repo=$(g rev-parse --show-toplevel)
+super=$(g rev-parse --show-superproject-working-tree)
+policy_root=${super:-$repo}
+# Capture stdin once. Git sends the committed object IDs, not the worktree.
+updates=$(mktemp)
+trap 'rm -f -- "$updates"' EXIT
+cat > "$updates"
+guard_private() {
+  local local_ref local_sha remote_ref remote_sha extra tip base commits commit entry path object
+  while read -r local_ref local_sha remote_ref remote_sha extra; do
+    [[ -z $extra && $local_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $remote_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $remote_ref == refs/* ]] || die 'Malformed push update.'
+    [[ ! $local_sha =~ ^0+$ ]] || continue
+    tip=$(cg "$repo" rev-parse --verify "$local_sha^{commit}") || die 'Cannot verify non-commit push.'
+    base=()
+    if [[ ! $remote_sha =~ ^0+$ ]] && cg "$repo" cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+      base=("^$remote_sha")
+    fi
+    commits=$(cg "$repo" rev-list "$tip" "${base[@]}") || die 'Cannot inspect outgoing history.'
+    # Include the final tree even when no new commit is transferred.
+    while IFS= read -r commit; do
+      [[ -n $commit ]] || continue
+      cg "$repo" ls-tree -rz "$commit" > "$updates.tree" || die 'Cannot inspect outgoing tree.'
+      while IFS= read -r -d '' entry; do
+        path=${entry#*$'\t'}
+        [[ ${path,,} == mywork/* || ${path,,} == mywork ]] || continue
+        object=${entry%%$'\t'*}; object=${object##* }
+        case "$path:$object" in
+          MyWork/README.md:93e9c58f9497555697d70c29a6ea110549016e40|MyWork/Daily/README.md:ba6d084efd01beca6bdd5e518f35dd0fdc989be4|MyWork/Misc/README.md:bffb54fb9f116996c3e532d3711eef13347c3db7) ;;
+          MyWork/Daily/.gitkeep:*|MyWork/Misc/.gitkeep:*)
+            [[ $entry == '100644 blob '* && $(cg "$repo" cat-file -s "$object") == 0 ]] || die 'Private data in placeholder.';;
+          *) die "Private MyWork history cannot be pushed ($commit): $path";;
+        esac
+      done < "$updates.tree"
+    done <<< "$tip"$'\n'"$commits"
+  done < "$updates"
+}
+trap 'rm -f -- "$updates" "$updates.tree"' EXIT
+guard_private
+# Explicitly unmanaged repositories with no share policy use ordinary Git.
+if [[ $(config "$policy_root" knewrova.pipeline false) != true &&
+      -z $(cg "$repo" config --local --get-all knewrova.allowedRemote || true) &&
+      -z $(dotenv "$policy_root" TEAM_REPO) ]]; then
+  exit 0
+fi
+# The actual Git push destination is authenticated against the local allowlist
+# and the lock held by the adapter. This is a client-side policy; SMB ACLs
+# remain the authorization boundary.
+destination=$(local_path "$2") || die 'Unapproved or unavailable push destination.'
+approved=false
+while IFS= read -r value; do
+  [[ -n $value ]] || continue
+  allowed=$(local_path "$value" 2>/dev/null) || continue
+  [[ $destination == "$allowed" ]] && approved=true
+done < <(cg "$repo" config --local --get-all knewrova.allowedRemote || true)
+owner=${USERPROFILE:-}; owner=${owner//\\//}; owner=${owner##*/}
+owner_allowed=false
+if [[ -n $owner ]]; then
+  for value in "R:/UsersVault/$owner.git" "R:/Submodule/Shared/User/$owner.git" "R:/Submodule/Shared/Project/$owner.git"; do
+    allowed=$(local_path "$value" 2>/dev/null) || continue
+    [[ $destination == "$allowed" ]] && owner_allowed=true
+  done
+fi
+team=$(dotenv "$policy_root" TEAM_REPO)
+if [[ -n $team ]]; then
+  allowed=$(local_path "$team" 2>/dev/null || true)
+  [[ $destination == "$allowed" ]] && approved=true
+fi
+$approved || $owner_allowed || die 'Push destination is not in the approved allowlist.'
+if [[ $(config "$policy_root" knewrova.pipeline false) == true ]]; then
+  [[ ${KNEWROVA_PIPELINE_ACTIVE:-} == 1 && $(local_path "${KNEWROVA_LOCKED_REMOTE:-}" 2>/dev/null || true) == "$destination" ]] ||
+    die 'Use the configured Knewrova Git adapter for this shared repository.'
+fi
+while read -r local_ref local_sha remote_ref remote_sha extra; do
+  [[ -z $extra && $local_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $remote_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $remote_ref == refs/* ]] || die 'Malformed push update.'
+  [[ ! $local_sha =~ ^0+$ ]] || die 'Deleting shared refs is not allowed.'
+  if [[ $remote_ref == refs/heads/main ]] && ! $owner_allowed; then
+    # Explicit repository-local allowlist grants only that exact destination.
+    [[ $(config "$repo" knewrova.allowMain false) == true || ${destination##*/} == "$owner.git" ]] || die 'Main is reserved for the designated owner.'
+  fi
+done < "$updates"
