@@ -1,76 +1,62 @@
----
-tags:
-  - architecture
-  - Directory
-title: __Document/architecture.md
----
+# 導入と既存環境からの移行
 
-# 📦 What's in Here?
+## 新しく使う
 
-## How to install
-
-First, you need to create a _bare repository_ on the shared folder.
+管理者が共有先のACLを確認し、ベアを作る。Git for Windows と PowerShellを用意し、承認済みのKnewrovaの履歴と構成を搬入する。
 
 ```powershell
-# net use R: \\path\\to\\your\\shared\\folder
-git init --bare --shared R:\Knewrova.git
+git init --bare --shared R:/Knewrova.git
+git -C R:/Knewrova.git config receive.denyNonFastForwards true
+git -C R:/Knewrova.git config receive.denyDeletes true
 ```
 
-The following commands should be executed after **cloning** this repository to your local machine (or **local repository**).
+管理者による初期投入を済ませたらローカルへ clone する。承認済みの `.gitmodules` を確認してから対象の子を取得する。
 
-> [!NOTE]
-> Naturally, cloning will not be possible in an air-gapped environment,
-> so separate transport via USB or similar media may be required.
+```sh
+git clone -- R:/Knewrova.git Knewrova
+cd Knewrova
+git -c protocol.file.allow=always submodule update --init -- modules/obsidian-guide
+git config --local core.hooksPath .script/__DoNotTouch/hooks
+```
+
+教材の子パスは登録済みの場合の例。既存の子も同じフックを使う場合は `.script/__DoNotTouch/Set-HooksPath-For-Submodules.ps1` を使う。ローカルの `.env` に `TEAM_REPO` を指定する。従来のWindowsセットアップは必要なものだけ [セットアップの一覧](../.script/README.md) から実行できる。
+
+個人用Vaultを作る場合は、Git Bashから新しい兄弟フォルダを作り、そちらをObsidianで開く。
+
+```sh
+bash .knewrova/knewrova init-personal "../個人 Vault"
+```
+
+## 既存の Vault を移す
+
+1. Obsidianを閉じ、個人ノート・添付・未コミット変更を別の場所にバックアップする。
+2. `MyWork/` を個人Vaultへコピーし、リンク先と添付も個人側で確認する。共有リポジトリやその履歴に個人ノートが既に入っている場合は共有管理者へ相談する。ignore は既に追跡されたファイルや過去のコミットを消さない。
+3. sparse-checkout を使う既存のコピーでは、更新後に `git sparse-checkout add .knewrova` で管理コマンドを展開する。次の作業前に `doctor` で親子の状態と `core.hooksPath` を確認する。リポジトリ外へコピーした旧フックが実行されている端末は、レビュー済みの作業コピーにあるフックへ切り替える。
+4. `git config --global --show-origin --get-all protocol.file.allow` と `git config --global --show-origin --get-all safe.directory` で、過去に設けた許可を管理者と確認する。既存値を削除・変更する場合は、他のリポジトリへの影響も確認する。
+5. `git status --short --untracked-files=all` で、新しい ignore によって見えるようになった既存ファイルを確認する。共有へ登録するファイルを名前で指定してステージする。
+
+`user-map.json` は用意する場合に端末側で作る。既存パスとリンクを保つため `MyWork/`、`__Attachment/`、`__Template/` の名前は移行時も使える。写真・PDFなど大きい添付は既定10 MiBを超えるとコミットを拒否する。添付を縮小する場合は別コピーで作業し、リンクを確認する。許容サイズを変える管理判断は `knewrova.maxAttachmentBytes` のローカル設定で行う。
+
+## プラグインを閉域に搬入する
+
+1. 配布担当者が確認済みのプラグイン配布ファイルを配置し、`plugins.sha256.json` に相対パスと SHA-256 を列挙する。各プラグインの `main.js` と `manifest.json` を含める。
+2. マニフェスト自体の SHA-256 を、共有フォルダの書き込み権限から独立した承認経路で端末管理者へ渡す。端末では `.env` の `PLUGINS_SOURCE_DIR` と `PLUGINS_MANIFEST_SHA256` に設定する。
+3. Obsidianを閉じ、プラグインを配置済みのVaultで次を実行する。最初に対象を確認し、適用時は `-DryRun` を外す。配置後のプラグイン有効化は端末側の運用に従う。
 
 ```powershell
-git init
-git add .
-git commit -m "Initial Commit !!"
-git remote add origin R:\Knewrova.git
-git push origin main
+& ./.script/__DoNotTouch/Sync-ObsidianPluginsFromShare.ps1 -RepoRoot . -DryRun
 ```
 
-## サブモジュールの作成・登録
+形式は次のとおり。角括弧の説明文字は実際の64桁の16進ハッシュに置き換える。
 
-clone できただけでは使えない
+```json
+{
+  "schema": 1,
+  "files": [
+    {"path": "sample-plugin/main.js", "sha256": "<main.js の SHA-256>"},
+    {"path": "sample-plugin/manifest.json", "sha256": "<manifest.json の SHA-256>"}
+  ]
+}
+```
 
-`Member/{USER_ID}/` および `Shared/User/{USER_ID}/` に各人の Vault を削り出すリポジトリを確保する必要がある
-
-ID リストを用意し、それをもとに「共有フォルダ上のベアリポジトリ群」および「それを登録した結果得られる `.gitmodules`」を自動作成できるスクリプトを用意したので利用されたい
-ただし、共有フォルダ上にサブモジュールのリポジトリを保持するディレクトリとして `R:\Submodule\Member` および `R:\Submodule\Shared\User` (必要なら `R:\Submodule\Shared\Project`)を、事前に手作業で作成しておく必要がある
-
-### `Generate-Gitmodules.ps1`
-
-IDリストからサブディレクトリ `Member/` および `Shared/User/` を選択することで、その配下に配置されるサブモジュール群を共有フォルダ上に作成する
-
-本来は `git submodule add` の結果生成されるファイルだが、IDの人数分コマンドを直列実行するのは時間がもったいない
-
-### `Create-BareRepos.ps1`
-
-IDリストから共有フォルダ上のディレクトリを選択することで、その配下にベアリポジトリ群を作成する
-
-対象ディレクトリが `Member` であった場合のみ、直下に `Daily` と `Misc` が作成される
-
-### `Setup-UserSparseCheckout.ps1`
-
-ここで再度、共有フォルダ上に `R:\UsersVault` を作成する必要がある
-
-これは、組織リポジトリを sparse-checkout してきたもので、組織リポジトリとの違いは「`Member` 以下のサブモジュール群をチェックアウトしない」ことである
-
-自分の分だけ sparse-checkout すれば、他メンバーの個人メモを同期することなく、`Shared` 以下だけを参照できる
-
-また、upstream こそ 組織リポジトリとして設定されるが、そこに Push できないようになっているため、好きなように自分好みにカスタマイズできる
-
-Vault内部のファイルパス形式については、絶対パスで固定のこと
-
-### `Fix-Submodules.ps1`
-
-本来であれば、clone したあとにサブモジュール追従をやるには `git submodule update --init recursive` とすればよいはずが、なぜか動かない
-
-そのため workaround として、`.gitmodule` を正しいものと仮定して `--force` をつけて再度強制実行する
-
-こうすることで、`.git` 内部の GitLink なる領域が活性化(?)して、サブモジュールとして認識した上に実体ファイルが降ってくるようになる
-
----
-
-まぁ、個人リポジトリを clone する際に `--recurse-submodule` を忘れなければいいだけの話なのだが
+置換前のパッケージは `.obsidian/knewrova-backup-*` に保存する。端末側の `data.json` と `data.default.json` は引き継ぐ。新しいパッケージに必要な実行ファイル・補助ファイルは承認済みマニフェストに漏れなく含める。

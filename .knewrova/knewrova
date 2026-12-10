@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case ${1:-} in
+  doctor)
+    export GIT_OPTIONAL_LOCKS=0
+    root=$(git -C "${2:-.}" rev-parse --show-toplevel)
+    cd "$root"
+    git status --short --branch
+    if ! git symbolic-ref -q HEAD >/dev/null; then printf '%s\n' 'Parent HEAD is detached.'; fi
+    if [[ -n $(git ls-files -u) ]]; then printf '%s\n' 'Unresolved index entries are present.'; fi
+    for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+      if [[ -e $(git rev-parse --git-path "$marker") ]]; then printf 'In progress: %s\n' "$marker"; fi
+    done
+    printf 'sparse-checkout: %s\n' "$(git config --default false --get core.sparseCheckout)"
+    if [[ $(git config --default false --get core.sparseCheckout) == true ]]; then git sparse-checkout list; fi
+    printf 'hooksPath: %s\n' "$(git config --default '(default)' --get core.hooksPath)"
+    git submodule status --recursive
+    git submodule foreach --recursive '
+      if ! git symbolic-ref -q HEAD >/dev/null; then printf "%s: detached HEAD\n" "$displaypath"; fi
+      git status --short
+    '
+    ;;
+  init-personal)
+    if [[ $# != 2 || -e $2 || -L $2 ]]; then
+      printf '%s\n' 'Supply a new folder outside the shared clone.' >&2
+      exit 1
+    fi
+    parent=$(cd -- "$(dirname -- "$2")" && pwd -P)
+    if git -C "$parent" rev-parse --git-dir >/dev/null 2>&1; then
+      printf '%s\n' 'Personal Vault must be outside existing Git repositories.' >&2
+      exit 1
+    fi
+    ancestor=$parent
+    while :; do
+      if [[ -e "$ancestor/.git" || -L "$ancestor/.git" || -d "$ancestor/.obsidian" ]]; then
+        printf '%s\n' 'Personal Vault must be outside existing Git repositories and Obsidian Vaults.' >&2
+        exit 1
+      fi
+      next=$(dirname -- "$ancestor")
+      if [[ $next == "$ancestor" ]]; then break; fi
+      ancestor=$next
+    done
+    target="$parent/$(basename -- "$2")"
+    mkdir -- "$target"
+    mkdir -p -- "$target/MyWork/Daily" "$target/MyWork/Misc"
+    printf 'Personal Vault: %s\n' "$target"
+    ;;
+  *)
+    printf '%s\n' 'Usage: knewrova doctor [repo] | knewrova init-personal <new-directory>' >&2
+    exit 2
+    ;;
+esac

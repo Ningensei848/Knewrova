@@ -2,7 +2,6 @@
 <#
 .SYNOPSIS
   Generate *.json from *.default.json under .obsidian (recursively) by expanding {USER_ID},
-  then (optionally) invoke Sync-ObsidianPluginsFromShare.ps1 in the same session.
 
 .DESCRIPTION
   - Scans <vaultRoot>\.obsidian\**\*.default.json (not only plugins).
@@ -11,9 +10,6 @@
   - Writes as UTF-8 without BOM for plugin compatibility.
   - Existing *.json: Skip by default; overwrite with -Force; backup with -Backup (creates .bak).
   - Supports -DryRun / -WhatIf / -Confirm.
-  - Finally, if Sync-ObsidianPluginsFromShare.ps1 exists, invoke it in the same session.
-    * Pass -RepoRoot (vault root, i.e., parent of .obsidian if .obsidian was passed)
-    * Pass through -DryRun / -Backup / -Y (auto-yes for prompts on Sync side)
 
 .PARAMETER VaultPath
   Vault root (which contains .obsidian) or the .obsidian folder itself. Default: current directory.
@@ -30,14 +26,12 @@
 .PARAMETER DryRun
   Do not write anything. Plan only (messages show "Create/Overwrite" to preview).
 
-.PARAMETER Y
-  Auto-yes for Sync phase (equivalent to PromptMode=None on Sync side).
 
 .EXAMPLE
   powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\.script\__DoNotTouch\Setup-Obsidian.ps1" -DryRun
 
 .EXAMPLE
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\.script\__DoNotTouch\Setup-Obsidian.ps1" -Force -Backup -Y
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\.script\__DoNotTouch\Setup-Obsidian.ps1" -Force -Backup
 #>
 
 [CmdletBinding(SupportsShouldProcess=$true)]
@@ -48,8 +42,7 @@ param(
     [switch]$PickFolder,
     [switch]$Force,
     [switch]$Backup,
-    [switch]$DryRun,
-    [switch]$Y
+    [switch]$DryRun
 )
 
 # -----------------------------
@@ -223,73 +216,6 @@ function Initialize-DefaultJsons {
     if ($DryRun) { Write-Host "Mode      : DryRun (no writes)" -ForegroundColor Yellow }
 }
 
-function Invoke-OptionalSyncFromShare {
-    [CmdletBinding(SupportsShouldProcess=$true)]
-    param(
-        [Parameter(Mandatory=$true)][string]$VaultOrObsPath,  # Vault root or .obsidian
-        [switch]$DryRun,
-        [switch]$Backup,
-        [switch]$Y
-    )
-
-    try {
-        # Fallback if null/empty
-        if ([string]::IsNullOrWhiteSpace($VaultOrObsPath)) {
-            $VaultOrObsPath = (Get-Location).Path
-            Write-Host ("Info: Sync path empty; fallback to current: {0}" -f $VaultOrObsPath) -ForegroundColor DarkCyan
-        }
-
-        # Derive RepoRoot (if .obsidian was passed, use its parent)
-        $repoRoot = $VaultOrObsPath
-        if ((Split-Path -Leaf $repoRoot) -eq ".obsidian") {
-            $repoRoot = Split-Path -Parent $repoRoot
-        }
-
-        # Script directory (v5.1-safe)
-        $thisScriptDir = $PSScriptRoot
-        if ([string]::IsNullOrWhiteSpace($thisScriptDir)) {
-            if ($PSCommandPath) {
-                $thisScriptDir = Split-Path -Parent $PSCommandPath
-            } else {
-                $thisScriptDir = (Get-Location).Path
-            }
-        }
-
-
-        # Candidate locations
-        $candidate1 = Join-Path $thisScriptDir "Sync-ObsidianPluginsFromShare.ps1"
-        $candidate2 = Join-Path $repoRoot ".script\__DoNotTouch\Sync-ObsidianPluginsFromShare.ps1"
-
-        $target = $null
-        if (Test-Path $candidate1) {
-            $target = $candidate1
-        } elseif (Test-Path $candidate2) {
-            $target = $candidate2
-        }
-
-        if (-not $target) {
-            Write-Host "Sync script not found: Sync-ObsidianPluginsFromShare.ps1 (done)" -ForegroundColor DarkGray
-            return
-        }
-
-        Write-Host ("Sync script detected: {0}" -f $target) -ForegroundColor Cyan
-
-        if ($PSCmdlet.ShouldProcess($target, "Invoke Sync-ObsidianPluginsFromShare.ps1 (same session)")) {
-            # Same-session invocation (interactive-safe)
-            $invokeArgs = @{ RepoRoot = $repoRoot }
-            if ($DryRun) { $invokeArgs['DryRun'] = $true }
-            if ($Backup) { $invokeArgs['Backup'] = $true }
-            if ($Y)      { $invokeArgs['Y']      = $true }
-
-            & $target @invokeArgs
-
-            Write-Host "Sync script invocation completed." -ForegroundColor Green
-        }
-    } catch {
-        Write-Error ("Exception while invoking Sync script: {0}" -f $_.Exception.Message)
-    }
-}
-
 # -----------------------------
 # main
 # -----------------------------
@@ -306,8 +232,6 @@ try {
 
     Initialize-DefaultJsons -ObsRoot $obsidianRoot -Force:$Force -Backup:$Backup -DryRun:$DryRun -VaultRoot:$vaultRoot
 
-    # If Sync script exists, invoke it (pass RepoRoot, DryRun, Backup, Y)
-    Invoke-OptionalSyncFromShare -VaultOrObsPath $VaultPath -DryRun:$DryRun -Backup:$Backup -Y:$Y
     exit 0
 } catch {
     Write-Error $_.Exception.Message

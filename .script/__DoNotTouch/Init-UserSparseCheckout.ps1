@@ -411,6 +411,7 @@ function Configure-SparseCheckout {
         ".obsidian/",
         ".vscode/",
         ".script/",
+        ".knewrova/",
         # "$UserID/",
         "MyWork/",
         "Shared/Project/",
