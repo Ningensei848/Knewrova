@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # A Git executable adapter. Standard Git queries pass through untouched.
 set -euo pipefail
+# Native launchers may inherit only the Windows Git cmd directory on PATH.
+if [[ -x /usr/bin/uname.exe ]]; then export PATH="/usr/bin:/mingw64/bin:$PATH"; fi
 SELF=$(cd -- "$(dirname -- "$0")" && pwd -P)/$(basename -- "$0")
 LIB_DIR="$(dirname "$SELF")/lib"
 REAL_GIT=${KNEWROVA_REAL_GIT:-$(command -v git)}

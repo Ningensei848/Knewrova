@@ -17,6 +17,21 @@ internal static class Launcher
         }) + "\"";
     }
 
+    private static bool IsPipelineCommand(string[] args)
+    {
+        for (int i = 0; i < args.Length; ++i)
+        {
+            string arg = args[i];
+            if (arg == "-c" || arg == "-C" || arg == "--git-dir" || arg == "--work-tree" ||
+                arg == "--namespace" || arg == "--config-env") { ++i; continue; }
+            if (arg.StartsWith("--git-dir=") || arg.StartsWith("--work-tree=") ||
+                arg.StartsWith("--config-env=") || arg == "--no-pager" || arg == "--paginate" ||
+                arg == "--no-optional-locks" || arg == "--literal-pathspecs") continue;
+            return arg == "commit" || arg == "push" || arg == "pull" || arg == "merge";
+        }
+        return false;
+    }
+
     public static int Main(string[] args)
     {
         try
@@ -24,8 +39,9 @@ internal static class Launcher
             string[] paths = File.ReadAllLines(Assembly.GetExecutingAssembly().Location + ".paths", Encoding.UTF8);
             if (paths.Length != 3) throw new InvalidDataException("Expected the Git, Bash and adapter paths.");
             var start = new ProcessStartInfo();
-            start.FileName = paths[1];
-            start.Arguments = Quote(paths[2]);
+            bool managed = IsPipelineCommand(args);
+            start.FileName = managed ? paths[1] : paths[0];
+            start.Arguments = managed ? Quote(paths[2]) : "";
             foreach (string argument in args) start.Arguments += " " + Quote(argument);
             start.EnvironmentVariables["KNEWROVA_REAL_GIT"] = paths[0].Replace('\\', '/');
             start.UseShellExecute = false;
@@ -42,7 +58,7 @@ internal static class Launcher
                 Task.Run(async delegate {
                     try { await Console.OpenStandardInput().CopyToAsync(child.StandardInput.BaseStream); }
                     catch (IOException) { }
-                    finally { try { child.StandardInput.Close(); } catch (ObjectDisposedException) { } }
+                    finally { try { child.StandardInput.BaseStream.Close(); } catch (ObjectDisposedException) { } }
                 });
                 child.WaitForExit();
                 Task.WaitAll(output, error);

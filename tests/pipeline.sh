@@ -46,6 +46,15 @@ reject kg commit -qm corrupt-media
 test "$(g write-tree)" = "$index"
 grep -F '![[会議資料 (最終).png|400]]' "$repo/会議.md"
 rm "$tmp/media/$sha.png"
+# Recreate an interrupted staging transaction from its actual journal.
+state=$(g rev-parse --absolute-git-dir)/knewrova-state
+perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+journal=$(find "$state" -name 'media-complete-*' | head -1)
+cp "$journal" "$state/media-pending.json"
+KNEWROVA_RECOVER_ONLY=1 perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+test "$(g write-tree)" = "$index"
+grep -F '![[会議資料 (最終).png|400]]' "$repo/会議.md"
+test ! -e "$state/media-pending.json"
 kg commit -qm media
 sha=$(sha256sum "$repo/$image" | cut -d' ' -f1)
 test "$(sha256sum "$tmp/media/$sha.png" | cut -d' ' -f1)" = "$sha"

@@ -9,6 +9,7 @@ use File::Path qw(make_path);
 use File::Temp qw(tempfile);
 use JSON::PP;
 use MIME::Base64 qw(encode_base64 decode_base64);
+use Encode qw(decode FB_DEFAULT);
 
 my ($git, $root, $state, $share, $age) = @ARGV;
 chdir $root or die "$root: $!";
@@ -74,10 +75,28 @@ sub digest {
     return $sha;
 }
 my $journal = "$state/media-pending.json";
-sub save_journal { atomic_write($journal, $json->encode($_[0])); }
+sub save_journal {
+    my ($j) = @_;
+    # Store path bytes independently from the human-readable UTF-8 label.
+    my $encode_path = sub {
+        my %entry = %{$_[0]};
+        $entry{path_b64} = encode_base64($entry{path}, '');
+        $entry{path} = decode('UTF-8', $entry{path}, FB_DEFAULT);
+        return \%entry;
+    };
+    my %record = %$j;
+    $record{notes} = [map {$encode_path->($_)} @{$j->{notes}}];
+    $record{images} = [map {$encode_path->($_)} @{$j->{images}}];
+    $record{exclude} = $encode_path->($j->{exclude}) if $j->{exclude};
+    atomic_write($journal, $json->encode(\%record));
+}
 sub recover {
     return unless -f $journal;
     my $j = $json->decode(read_bytes($journal));
+    for my $entry (@{$j->{notes}}, @{$j->{images}}, ($j->{exclude} // ())) {
+        die "Invalid recovery path in $journal" unless defined $entry->{path_b64};
+        $entry->{path}=decode_base64($entry->{path_b64});
+    }
     # Restore only paths whose contents and index are still known to this transaction.
     # Keep the journal if Obsidian or another process has subsequently edited anything.
     for my $n (@{$j->{notes}}) {
@@ -110,7 +129,7 @@ sub recover {
         run('update-index','--cacheinfo',$n->{mode},$n->{old_oid},$p);
     }
     for my $i (@{$j->{images}}) {
-        run('update-index','--cacheinfo',$i->{mode},$i->{oid},$i->{path});
+        run('update-index','--add','--cacheinfo',$i->{mode},$i->{oid},$i->{path});
     }
     atomic_write($exclude->{path},decode_base64($exclude->{before})) if defined $exclude;
     unlink $journal or die $!;

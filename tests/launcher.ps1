@@ -28,7 +28,7 @@ try {
     $payload = 'data with spaces'
     $actual = $payload | & $exe -C $temp hash-object --stdin
     $expected = $payload | & $git -C $temp hash-object --stdin
-    if ($actual -ne $expected) { throw 'Adapter input differs from Git.' }
+    if ($actual -ne $expected) { throw "Adapter input differs: expected $expected, got $actual." }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }
