@@ -19,7 +19,7 @@ git -c protocol.file.allow=always submodule update --init -- modules/obsidian-gu
 git config --local core.hooksPath .knewrova/hooks
 ```
 
-教材の子パスは登録済みの場合の例。既存の子も同じフックを使う場合は `.script/__DoNotTouch/Set-HooksPath-For-Submodules.ps1` を使う。ローカルの `.env` に `TEAM_REPO` を指定する。従来のWindowsセットアップは必要なものだけ [セットアップの一覧](../.script/README.md) から実行できる。
+教材の子パスは登録済みの場合の例。既存の子も同じフックを使う場合は `& ./.knewrova/knewrova.ps1 install-hooks` を使う。ローカルの `.env` に `TEAM_REPO` を指定する。Windowsセットアップは以下の統合CLIを利用する。
 
 個人用Vaultを作る場合は、Git Bashから新しい兄弟フォルダを作り、そちらをObsidianで開く。
 
@@ -44,7 +44,7 @@ bash .knewrova/knewrova init-personal "../個人 Vault"
 3. Obsidianを閉じ、プラグインを配置済みのVaultで次を実行する。最初に対象を確認し、適用時は `-DryRun` を外す。配置後のプラグイン有効化は端末側の運用に従う。
 
 ```powershell
-& ./.script/__DoNotTouch/Sync-ObsidianPluginsFromShare.ps1 -RepoRoot . -DryRun
+& ./.knewrova/knewrova.ps1 obsidian -RepoRoot . -DryRun
 ```
 
 形式は次のとおり。角括弧の説明文字は実際の64桁の16進ハッシュに置き換える。
@@ -64,3 +64,43 @@ bash .knewrova/knewrova init-personal "../個人 Vault"
 ## 自動同期を有効にする
 
 [自動同期の導入と動作](automatic-sync.md) に従い、管理者が Git アダプターを構成する。既存の共有先・ユーザー権限は実環境に合わせる。
+
+
+## Windows 統合CLI
+
+管理者が承認済み Git for Windows / PowerShell 5.1 を用意し、共有ドライブを組織の手順で割り当ててから実行する。アプリケーション制御を迂回する自動インストール・SMB認証情報の保存はしない。初回はローカルの .env と user-map.json を準備する（別ファイルを指定するには -EnvFile / -TopologyFile）。
+
+```powershell
+& ./.knewrova/knewrova.ps1 doctor
+& ./.knewrova/knewrova.ps1 init -RepoRoot C:/Vault -CloneFrom R:/UsersVault/example.git -EnvFile C:/approved/knewrova.env -TopologyFile C:/approved/topology.json
+& ./.knewrova/knewrova.ps1 install-hooks -RepoRoot C:/Vault -EnableAutomaticSync
+& ./.knewrova/knewrova.ps1 sync -RepoRoot C:/Vault
+```
+
+既存のGit cloneでは -CloneFrom を省略可能。管理者が承認した topology は JSON オブジェクトで、例は次の通り。実在の端末・ユーザーの情報を公共リポジトリにコミットしない。
+
+```json
+{
+  "submodules": [
+    {"path":"Shared/Project/example","url":"R:/Submodule/Shared/Project/example.git","branch":"main","managed":true},
+    {"path":"Shared/Guide","url":"R:/Submodule/Guide.git","branch":"main","managed":false}
+  ],
+  "sparsePaths":["Shared/Project/example","Shared/Guide"],
+  "trustedDirectories":[],
+  "bareRepositories":[{"path":"R:/Submodule/Guide.git","branch":"main"}]
+}
+```
+
+- `submodules`: 明示された子だけ新規登録する。登録済みの子は設定と照合し、`SUBMODULE_ROOT`（承認済みのコンテナ）または topology の完全一致で許可する。既に登録された入れ子は親と同様に検査する。既存の異なるgitlinkを自動で巻き戻さない。新規追加は親のIndexに記録するので、管理者が確認後にコミットする。
+- `managed: true`: 自分に更新権限がある子のみ。既存の追跡ブランチとの不一致は停止する。
+- `sparsePaths`: 指定時だけ収束。個人領域を含めない。省略時は既存設定を保持する。
+- `trustedDirectories`: 必要な場合だけ、ACL確認済みベアの絶対パスを明示する。ワイルドカードは禁止。
+- `bareRepositories`: 管理者専用。既存ベアの履歴を上書きせず、空のベアを初期化する。任意の `seed` に承認済みソースベアを指定可能。
+
+```powershell
+& ./.knewrova/knewrova.ps1 admin-init-bare -TopologyFile C:/approved/topology.json -DryRun
+& ./.knewrova/knewrova.ps1 admin-init-bare -TopologyFile C:/approved/topology.json
+& ./.knewrova/knewrova.ps1 doctor -Fix
+```
+
+初期 .obsidian は別途承認済みパッケージを配置する。init は .default.json から不足設定だけ生成し、プラグインは従来どおり承認済みマニフェストの完全なハッシュを検証する。-EnableAutomaticSync は Obsidian Git が導入済みのときのみ指定する。-ManualOnly はネイティブ起動が許可されない端末用で、自動同期を無効にして承認済み Git Bash の sync を使う。

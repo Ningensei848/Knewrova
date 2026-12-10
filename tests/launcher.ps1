@@ -10,7 +10,7 @@ try {
     $dir = Join-Path $temp '.obsidian/plugins/obsidian-git'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir 'data.json') -Value '{"other":true}'
-    & (Join-Path $root '.knewrova/install.ps1') -RepoRoot $temp -GitExe $git
+    & (Join-Path $root '.knewrova/knewrova.ps1') install-hooks -EnableAutomaticSync -RepoRoot $temp -GitExe $git
     $exe = Join-Path $temp '.obsidian/knewrova/knewrova-git.exe'
     $version = & $exe --version
     if ($LASTEXITCODE -or ($version -join ' ') -notmatch '^git version ') { throw 'Adapter output was not forwarded.' }
@@ -29,7 +29,7 @@ try {
     $actual = $payload | & $exe -C $temp hash-object --stdin
     $expected = $payload | & $git -C $temp hash-object --stdin
     if ($actual -ne $expected) { throw "Adapter input differs: expected $expected, got $actual." }
-    & (Join-Path $root '.knewrova/install.ps1') -RepoRoot $temp -GitExe $git -ManualOnly
+    & (Join-Path $root '.knewrova/knewrova.ps1') install-hooks -EnableAutomaticSync -RepoRoot $temp -GitExe $git -ManualOnly
     $settings = Get-Content -Raw -LiteralPath (Join-Path $dir 'data.json') | ConvertFrom-Json
     if ($settings.autoSaveInterval -ne 0 -or $settings.autoPushInterval -ne 0 -or -not $settings.disablePush) {
         throw 'Policy-safe manual fallback did not disable automatic sync.'

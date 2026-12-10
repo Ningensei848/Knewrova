@@ -1,13 +1,13 @@
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-. (Join-Path $root '.knewrova/common.ps1')
+Import-Module (Join-Path $root '.knewrova/lib/Knewrova.Core.psm1') -Force
 $temp = Join-Path ([IO.Path]::GetTempPath()) "knewrova-test-$([guid]::NewGuid().ToString('N'))"
 $share = Join-Path $temp 'share'
 $vault = Join-Path $temp 'test vault'
 $source = Join-Path $share 'test-plugin'
 $local = Join-Path $vault '.obsidian/plugins/test-plugin'
-$pluginSync = Join-Path $root '.script/__DoNotTouch/Sync-ObsidianPluginsFromShare.ps1'
+$pluginSync = Join-Path $root '.knewrova/knewrova.ps1'
 try {
     New-Item -ItemType Directory -Path $source,$local | Out-Null
     Set-Content -LiteralPath (Join-Path $source 'main.js') -Value '// approved fixture'
@@ -22,11 +22,11 @@ try {
     $digest = (Get-FileHash -LiteralPath $manifest).Hash
     Set-Content -LiteralPath (Join-Path $vault '.env') -Value "PLUGINS_SOURCE_DIR=$share"
     $declined = $false
-    try { & $pluginSync -RepoRoot $vault -ManifestSha256 ('0' * 64) -Y } catch { $declined = $true }
+    try { & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 ('0' * 64) -Y } catch { $declined = $true }
     if (-not $declined) { throw 'Invalid manifest hash passed.' }
-    & $pluginSync -RepoRoot $vault -ManifestSha256 $digest -DryRun
+    & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 $digest -DryRun
     if ((Get-Content -LiteralPath (Join-Path $local 'main.js')) -ne '// old fixture') { throw 'Dry run wrote files.' }
-    & $pluginSync -RepoRoot $vault -ManifestSha256 $digest -Y
+    & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 $digest -Y
     if ((Get-Content -LiteralPath (Join-Path $local 'main.js')) -ne '// approved fixture') { throw 'Installation did not apply.' }
     if ((Get-Content -LiteralPath (Join-Path $local 'data.json')) -ne '{"personal":true}') { throw 'Local settings were lost.' }
     $backup = @(Get-ChildItem -LiteralPath (Join-Path $vault '.obsidian') -Filter 'knewrova-backup-*')
@@ -35,7 +35,7 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $source 'main.js') -Value '// unexpected fixture'
     $declined = $false
-    try { & $pluginSync -RepoRoot $vault -ManifestSha256 $digest -Y } catch { $declined = $true }
+    try { & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 $digest -Y } catch { $declined = $true }
     if (-not $declined -or (Get-Content -LiteralPath (Join-Path $local 'main.js')) -ne '// approved fixture') {
         throw 'Unexpected package was deployed.'
     }
@@ -74,6 +74,53 @@ try {
     if ((Invoke-KnewrovaGit -C $bare rev-parse HEAD) -ne (Invoke-KnewrovaGit -C $client rev-parse HEAD)) {
         throw 'Push did not update the expected repository.'
     }
+
+    # Admin provisioning, clone + desired topology, repeated init, and migration.
+    $cli = Join-Path $root '.knewrova/knewrova.ps1'
+    $parentBare=Join-Path $temp 'topology-parent.git'
+    $childBare=Join-Path $temp 'topology-child.git'
+    $clone=Join-Path $temp 'topology vault'
+    $envFile=Join-Path $temp 'topology.env'
+    [IO.File]::WriteAllText($envFile, "GIT_USER_NAME=Tester`nGIT_USER_EMAIL=test@example.invalid`n")
+    $map=Join-Path $temp 'topology.json'
+    @{
+        bareRepositories=@(@{path=$parentBare},@{path=$childBare})
+        submodules=@(@{path='Shared/Child';url=$childBare;branch='main';managed=$true})
+        sparsePaths=@('Shared/Child')
+    } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $map -Encoding UTF8
+    & $cli admin-init-bare -RepoRoot $root -TopologyFile $map -EnvFile $envFile -DryRun
+    if (Test-Path -LiteralPath $parentBare) { throw 'Admin dry run created repository.' }
+    & $cli admin-init-bare -RepoRoot $root -TopologyFile $map -EnvFile $envFile
+    $initialParent=Invoke-KnewrovaGit -C $parentBare rev-parse HEAD
+    & $cli admin-init-bare -RepoRoot $root -TopologyFile $map -EnvFile $envFile
+    if ((Invoke-KnewrovaGit -C $parentBare rev-parse HEAD) -ne $initialParent) { throw 'Bare provisioning rewrote history.' }
+    & $cli init -RepoRoot $clone -CloneFrom $parentBare -TopologyFile $map -EnvFile $envFile
+    $child=Join-Path $clone 'Shared/Child'
+    $gitlink=Invoke-KnewrovaGit -C $clone write-tree
+    $childHead=Invoke-KnewrovaGit -C $child rev-parse HEAD
+    & $cli init -RepoRoot $clone -CloneFrom $parentBare -TopologyFile $map -EnvFile $envFile
+    if ((Invoke-KnewrovaGit -C $clone write-tree) -ne $gitlink -or
+        (Invoke-KnewrovaGit -C $child rev-parse HEAD) -ne $childHead -or
+        (Invoke-KnewrovaGit -C $child symbolic-ref --short HEAD) -ne 'main') { throw 'Repeated init did not converge.' }
+    Invoke-KnewrovaGit -C $clone config core.hooksPath '.script/__DoNotTouch/hooks'
+    Invoke-KnewrovaGit -C $child config core.hooksPath '.script/knewrova-hooks/bin'
+    $sidecarDir=Join-Path $clone '.obsidian/knewrova'
+    New-Item -ItemType Directory -Force -Path $sidecarDir | Out-Null
+    $sidecar=Join-Path $sidecarDir 'legacy.exe.paths'
+    [IO.File]::WriteAllLines($sidecar, @('git.exe','bash.exe',(Join-Path $clone '.script/knewrova-hooks/knewrova-sync.sh')))
+    & $cli doctor -RepoRoot $clone -TopologyFile $map -EnvFile $envFile
+    if ((Invoke-KnewrovaGit -C $clone config core.hooksPath) -ne '.script/__DoNotTouch/hooks') { throw 'Read-only doctor changed configuration.' }
+    & $cli doctor -Fix -RepoRoot $clone -TopologyFile $map -EnvFile $envFile
+    foreach ($work in @($clone,$child)) {
+        if ((Invoke-KnewrovaGit -C $work config core.hooksPath) -notmatch '\.knewrova/hooks$') { throw 'Doctor did not migrate hooks.' }
+    }
+    if ([IO.File]::ReadAllLines($sidecar)[2] -notmatch '\.knewrova[\/]knewrova$') { throw 'Doctor did not migrate launcher sidecar.' }
+    if ((Invoke-KnewrovaGit -C $clone write-tree) -ne $gitlink) { throw 'Doctor modified index.' }
+    Set-Content -LiteralPath (Join-Path $child 'uncommitted.md') -Value 'preserve'
+    $declined=$false
+    try { & $cli init -RepoRoot $clone -CloneFrom $parentBare -TopologyFile $map -EnvFile $envFile } catch { $declined=$true }
+    if (-not $declined -or (Get-Content -LiteralPath (Join-Path $child 'uncommitted.md')) -ne 'preserve') { throw 'Dirty child was not protected.' }
+    Write-Host 'Topology, repeat initialization, migration and dirty-child checks passed.'
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }
