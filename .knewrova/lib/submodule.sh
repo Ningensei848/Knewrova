@@ -18,7 +18,10 @@ gitlinks_file() {
 managed_child() {
   local parent=$1 path=$2 child="$1/$2" owner remote endpoint
   [[ -e "$child/.git" ]] || return 1
-  if [[ $(config "$child" knewrova.autoChild false) == true ]]; then return 0; fi
+  case $(config "$child" knewrova.autoChild) in
+    true) return 0;;
+    false) return 1;;
+  esac
   owner=${USERPROFILE:-}; owner=${owner//\\//}; owner=${owner##*/}
   [[ -n $owner && ( $path == "Shared/User/$owner" || $path == "Shared/Project/$owner" ) ]] || return 1
   remote=$(cg "$child" remote get-url --push origin) || return 1

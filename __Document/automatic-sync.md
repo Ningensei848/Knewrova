@@ -9,7 +9,7 @@ Git for Windows（Bash と Perl を含む）と Windows PowerShell 5.1 を使う
 3. 次を実行する。Git の場所が標準配置と異なる場合はインストーラーに `-GitExe` と `-BashExe` を明示する。
 
 ```powershell
-& ./.script/__DoNotTouch/Setup-Obsidian.ps1 -EnableAutomaticSync
+& ./.knewrova/knewrova.ps1 install-hooks -EnableAutomaticSync
 ```
 
 4. 表示された `knewrova-git.exe` のパスを Obsidian Git の Custom Git binary path に初回だけ設定する。Obsidian CLI が許可され利用可能な場合は、対象Vaultを開いてからインストーラーに `-ObsidianCli` と `-VaultId` を渡し、端末側の設定まで行える。対象Vaultの実パスを検証してから設定する。

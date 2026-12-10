@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - shell: powershell
         run: |
-          Get-ChildItem -Recurse -Force -Filter *.ps1 | ForEach-Object {
+          Get-ChildItem -Recurse -Force -File | Where-Object { $_.Extension -in '.ps1','.psm1' } | ForEach-Object {
             $tokens = $null
             $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
