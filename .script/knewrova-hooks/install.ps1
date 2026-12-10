@@ -65,10 +65,10 @@ if ($ObsidianCli) {
     if (-not (Test-Path -LiteralPath $data)) { throw 'Install the approved Obsidian Git plugin first.' }
     $object = Get-Content -Raw -Encoding UTF8 -LiteralPath $data | ConvertFrom-Json
     foreach ($key in $settings.Keys) { $object | Add-Member -NotePropertyName $key -NotePropertyValue $settings[$key] -Force }
-    Copy-Item -LiteralPath $data -Destination "$data.knewrova-backup-$([Guid]::NewGuid().ToString('N'))"
+    $backup = "$data.knewrova-backup-$([Guid]::NewGuid().ToString('N'))"
     $tmp = "$data.knewrova-$([Guid]::NewGuid().ToString('N')).tmp"
     [IO.File]::WriteAllText($tmp, ($object | ConvertTo-Json -Depth 50), (New-Object Text.UTF8Encoding($false)))
-    [IO.File]::Replace($tmp,$data,$null)
+    [IO.File]::Replace($tmp,$data,$backup)
     Write-Host "Set Obsidian Git > Custom Git binary path once during deployment to: $exe"
 }
 & $GitExe -C $root config --local core.hooksPath '.script/knewrova-hooks/bin'

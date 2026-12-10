@@ -106,7 +106,8 @@ case "$command_name" in
           cg "$root" commit -m 'Knewrova: record synchronized children' >&2
         fi
       fi
-      sync_upstream "$root" >&2
+      sync_destination "$root" "$remote" "$branch" "$bare" >&2
+      [[ $remote == upstream ]] || sync_upstream "$root" >&2
     fi
     head=$(cg "$root" rev-parse HEAD)
     # Verify every gitlink in each newly transferred parent commit. The bare

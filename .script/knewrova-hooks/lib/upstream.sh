@@ -1,3 +1,20 @@
+integrate_ref() {
+  local root=$1 remote=$2 branch=$3
+  cg "$root" fetch --no-tags "$remote" "$branch"
+  if ! cg "$root" -c merge.autostash=false merge --no-edit FETCH_HEAD; then
+    if cg "$root" rev-parse --verify -q MERGE_HEAD >/dev/null; then
+      cg "$root" merge --abort || die 'Merge conflict requires manual recovery.'
+    fi
+    die "Integration of $remote/$branch stopped; local changes have been retained."
+  fi
+  follow_children "$root"
+}
+sync_destination() {
+  local root=$1 remote=$2 branch=$3 bare=$4
+  cg "$bare" show-ref --verify --quiet "refs/heads/$branch" || return 0
+  if ! clean_tree "$root"; then log 'Destination integration deferred because work is still being edited.'; return 0; fi
+  integrate_ref "$root" "$remote" "$branch"
+}
 sync_upstream() {
   local root=$1 branch
   cg "$root" remote get-url upstream >/dev/null 2>&1 || return 0
@@ -6,14 +23,7 @@ sync_upstream() {
   upstream=$(cg "$root" remote get-url upstream)
   local_path "$upstream" >/dev/null || die "Upstream is not a local shared path."
   branch=$(config "$root" knewrova.upstreamBranch main)
-  cg "$root" fetch --no-tags upstream "$branch"
-  if ! cg "$root" -c merge.autostash=false merge --no-edit FETCH_HEAD; then
-    if cg "$root" rev-parse --verify -q MERGE_HEAD >/dev/null; then
-      cg "$root" merge --abort || die 'Upstream conflict requires manual recovery.'
-    fi
-    die 'Upstream integration stopped; local edits and commits have been retained.'
-  fi
-  follow_children "$root"
+  integrate_ref "$root" upstream "$branch"
 }
 follow_children() {
   local root=$1 rec path child expected file

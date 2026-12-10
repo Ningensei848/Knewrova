@@ -103,6 +103,14 @@ if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]]; then
   ) 9>"$bare/knewrova-push.lock"
 fi
 kg push
+# Another client can advance origin and a clean adapter push integrates it.
+git clone -q "$bare" "$tmp/other work"
+printf 'other team work\n' > "$tmp/other work/other.md"
+git -C "$tmp/other work" add other.md
+git -C "$tmp/other work" commit -qm other
+git -C "$tmp/other work" push -q origin main
+kg push
+test "$(cat "$repo/other.md")" = 'other team work'
 # An upstream merge conflict aborts without touching the clean local snapshot.
 upstream="$tmp/upstream.git"
 git clone --bare -q "$bare" "$upstream"
