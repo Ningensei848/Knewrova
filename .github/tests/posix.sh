@@ -1,5 +1,80 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Index-only hook checks (Linux); full pipeline on both platforms.
+if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]]; then
+(
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export GIT_AUTHOR_NAME=Tester GIT_AUTHOR_EMAIL=test@example.invalid
+export GIT_COMMITTER_NAME=Tester GIT_COMMITTER_EMAIL=test@example.invalid
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+
+init() { git init -q -b main "$1"; }
+reject() { if "$@"; then printf 'Unexpected success: %s\n' "$*" >&2; exit 1; fi; }
+hook="$root/.knewrova/hooks/pre-commit"
+cd "$tmp"
+init 'child 素材'
+cd 'child 素材'
+printf 'child\n' > child.md
+git add child.md
+git commit -qm child
+cd ..
+init 'shared copy'
+cd 'shared copy'
+git config core.hooksPath "$(dirname -- "$hook")"
+git -c protocol.file.allow=always submodule add -q '../child 素材' 'Shared/子 モジュール'
+git commit -qm parent
+child_before=$(git -C 'Shared/子 モジュール' rev-parse HEAD)
+printf 'dirty\n' >> 'Shared/子 モジュール/child.md'
+git -C 'Shared/子 モジュール' add child.md
+cat > '引継ぎ (受付).md' <<'MD'
+[[ファイル名#見出し|エイリアス]] ![[返却札 (火).png|400]] [[覚書#^id]]
+MD
+printf '12345678' > '返却札 (火).png'
+git add -- '引継ぎ (受付).md' '返却札 (火).png'
+git config knewrova.maxAttachmentBytes 8
+index=$(git write-tree)
+md=$(git hash-object '引継ぎ (受付).md')
+png=$(git hash-object '返却札 (火).png')
+"$hook"
+test "$(git write-tree)" = "$index"
+test "$(git hash-object '引継ぎ (受付).md')" = "$md"
+test "$(git hash-object '返却札 (火).png')" = "$png"
+git commit -qm attachments
+test "$(git -C 'Shared/子 モジュール' rev-parse HEAD)" = "$child_before"
+test "$(git -C 'Shared/子 モジュール' diff --cached --name-only)" = child.md
+
+printf 9 >> '返却札 (火).png'
+git add -- '返却札 (火).png'
+index=$(git write-tree)
+reject "$hook"
+test "$(git write-tree)" = "$index"
+printf '1' > '返却札 (火).png'
+reject "$hook" # Size comes from the index, even if the working copy is now small.
+git rm -f -- '返却札 (火).png' >/dev/null
+"$hook"
+mkdir -p MyWork
+printf private > MyWork/secret.md
+git add -f MyWork/secret.md
+reject "$hook"
+git restore --staged MyWork/secret.md
+test "$(cat MyWork/secret.md)" = private
+
+index=$(git hash-object .git/index)
+bash "$root/.knewrova/knewrova" doctor > "$tmp/doctor.txt"
+grep -F 'Shared/子 モジュール' "$tmp/doctor.txt" >/dev/null
+test "$(git hash-object .git/index)" = "$index"
+reject bash "$root/.knewrova/knewrova" init-personal './nested'
+bash "$root/.knewrova/knewrova" init-personal '../個人 Vault'
+test -d '../個人 Vault/MyWork/Daily'
+test ! -e '../個人 Vault/.git'
+reject bash "$root/.knewrova/knewrova" init-personal '../個人 Vault'
+
+printf '%s\n' 'Hook, staging, submodule, doctor and personal Vault checks passed.'
+)
+fi
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 adapter="$root/.knewrova/knewrova"
 hooks="$root/.knewrova/hooks"
@@ -26,6 +101,7 @@ g config knewrova.pipeline true
 g config knewrova.mediaRoot "$tmp/media"
 g config knewrova.mediaQuietSeconds 0
 g config knewrova.maxAttachmentBytes 10
+reject bash "$adapter" --inside -C "$repo" commit --allow-empty -m no-lock
 printf 'initial\n' > "$repo/topic.md"
 g add topic.md
 kg commit -qm initial
@@ -48,16 +124,16 @@ grep -F '![[会議資料 (最終).png|400]]' "$repo/会議.md"
 rm "$tmp/media/$sha.png"
 # Recreate an interrupted staging transaction from its actual journal.
 state=$(g rev-parse --absolute-git-dir)/knewrova-state
-perl "$root/.knewrova/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+perl "$root/.knewrova/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 journal=$(find "$state" -name 'media-complete-*' | head -1)
 cp "$journal" "$state/media-pending.json"
 cp "$repo/会議.md" "$tmp/rewritten.md"
 printf 'new Obsidian edit\n' >> "$repo/会議.md"
-reject env KNEWROVA_RECOVER_ONLY=1 perl "$root/.knewrova/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+reject env KNEWROVA_RECOVER_ONLY=1 perl "$root/.knewrova/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 grep -F 'new Obsidian edit' "$repo/会議.md"
 test -f "$state/media-pending.json"
 cp "$tmp/rewritten.md" "$repo/会議.md"
-KNEWROVA_RECOVER_ONLY=1 perl "$root/.knewrova/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+KNEWROVA_RECOVER_ONLY=1 perl "$root/.knewrova/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 test "$(g write-tree)" = "$index"
 grep -F '![[会議資料 (最終).png|400]]' "$repo/会議.md"
 test ! -e "$state/media-pending.json"
@@ -79,6 +155,25 @@ grep -F '![[会議資料 (最終).png|400]]' "$repo/編集中.md"
 g add '編集中.md'
 kg commit -qm finished-edit
 grep -F 'file:///' "$repo/編集中.md"
+# Standard Markdown paths retain alt text and code examples.
+standard='Attachments/標準 (画像).png'
+printf '1234' > "$repo/$standard"
+cat > "$repo/standard.md" <<'MD'
+![description](<Attachments/標準 (画像).png>)
+```md
+![example](<Attachments/標準 (画像).png>)
+```
+`![inline](<Attachments/標準 (画像).png>)`
+![external](https://example.invalid/img.png)
+MD
+g add -- "$standard" standard.md
+kg commit -qm standard-media
+grep -F '![description](<file:///' "$repo/standard.md"
+grep -F '![example](<Attachments/標準 (画像).png>)' "$repo/standard.md"
+grep -F '`![inline](<Attachments/標準 (画像).png>)`' "$repo/standard.md"
+grep -F '![external](https://example.invalid/img.png)' "$repo/standard.md"
+test -f "$repo/$standard"
+g ls-files --error-unmatch "$standard" >/dev/null
 # Parent can never publish a child commit not reachable from its shared bare.
 childbare="$tmp/child.git"
 git init -q --bare -b main "$childbare"

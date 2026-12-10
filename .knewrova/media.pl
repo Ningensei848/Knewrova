@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 use Cwd qw(abs_path);
-use Digest::SHA qw(sha256_hex);
+use Digest::SHA;
 use File::Basename qw(basename dirname);
 use File::Copy qw(copy);
 use File::Find;
@@ -134,27 +134,29 @@ sub recover {
     atomic_write($exclude->{path},decode_base64($exclude->{before})) if defined $exclude;
     unlink $journal or die $!;
 }
-if (defined $ENV{KNEWROVA_VERIFY_TREE}) {
-    exit unless length($share // '');
-    my $tree = $ENV{KNEWROVA_VERIFY_TREE};
-    my $base = abs_path($share);
-    # A missing share is a failure only if the tree includes managed links.
+sub uri_base {
+    my ($path) = @_;
+    my $base = abs_path($path);
     if (defined $base && ($^O eq 'msys' || $^O eq 'cygwin')) {
         open my $f, '-|', 'cygpath', '-m', $base or die $!;
         $base = <$f>; close $f or die 'cygpath failed'; chomp $base;
     }
+    $base //= $path;
+    $base =~ s{^([A-Za-z]:/)}{/$1};
+    $base =~ s{/$}{};
+    return $base;
+}
+if (defined $ENV{KNEWROVA_VERIFY_TREE}) {
+    exit unless length($share // '');
+    my $tree = $ENV{KNEWROVA_VERIFY_TREE};
+    my $expected = uri_base($share);
     my %objects = map { $_=>1 } lines0('diff-tree','--root','-m','-r','--no-commit-id','--diff-filter=ACM','--name-only','-z',$tree);
-    my @objects = keys %objects;
-    for my $p (@objects) {
+    for my $p (keys %objects) {
         next unless $p =~ /\.md$/i;
         my $body=output('show',"$tree:$p");
         while ($body =~ m{<file://([^>\r\n]+/([a-f0-9]{64}\.[a-z0-9]+))>}g) {
             my ($uri,$filename)=($1,$2);
             $uri =~ s/%([0-9a-fA-F]{2})/chr(hex($1))/ge;
-            my $expected=$share; $expected =~ s{/$}{};
-            $expected=$base if defined $base;
-            $expected =~ s{^([A-Za-z]:/)}{/$1};
-            $expected =~ s{/$}{};
             next unless index(lc($uri),lc("$expected/")) == 0;
             my $asset="$share/$filename";
             die "Missing or corrupt published image: $filename\n" unless -f $asset && !-l $asset && digest($asset) eq substr($filename,0,64);
@@ -194,48 +196,59 @@ sub destination {
     my ($ext) = $p =~ /(\.[^.]+)$/;
     my $name = $sha . lc($ext);
     my $dest = "$share/$name";
-    # Convert Git Bash drive paths to Windows file URIs.
-    my $base = abs_path($share);
-    if ($^O eq 'msys' || $^O eq 'cygwin') {
-        open my $f, '-|', 'cygpath', '-m', $base or die $!;
-        $base = <$f>; close $f or die 'cygpath failed'; chomp $base;
-    }
-    $base =~ s{^([A-Za-z]:/)}{/$1};
+    my $base = uri_base($share);
     return $copies{$p} = {sha=>$sha, dest=>$dest, uri=>'file://' . encode_uri("$base/$name")};
 }
-# Only supported wiki embeds in normal prose are rewritten. Code, anchors,
-# ambiguous names and unsupported syntax are preserved.
-sub rewrite {
-    my ($data, $note) = @_;
-    my $fence = '';
-    my $out = '';
-    for my $line (split /(?<=\n)/, $data) {
-        if ($line =~ /^\s*(`{3,}|~{3,})/) {
-            my $marker = $1;
-            if (!$fence) { $fence = $marker; }
-            elsif (substr($marker,0,1) eq substr($fence,0,1) && length($marker) >= length($fence)) { $fence = ''; }
-            $out .= $line; next;
+
+# Resolve only known, plain local image files. Unsupported or ambiguous syntax
+# stays unchanged, including fenced/inline code and external URLs.
+sub replace_image {
+    my ($target,$width,$old,$note,$alt,$markdown) = @_;
+    my $path;
+    if ($markdown) {
+        return $old if $target =~ m{^(?:[a-z][a-z0-9+.-]*:|/|\\)}i || $target =~ /[#?]/;
+        $target =~ s/%([0-9a-fA-F]{2})/chr(hex($1))/ge;
+        my $candidate = abs_path(dirname($note).'/'.$target);
+        my $root = abs_path('.');
+        if (defined $candidate && index($candidate,"$root/")==0) {
+            $candidate=substr($candidate,length($root)+1);
+            $path=$candidate if exists $paths{$candidate};
         }
-        if (!$fence && $line !~ /`|^ {4}|^\t/) {
+    } elsif ($target =~ m{/}) {
+        $path=$target if exists $paths{$target};
+    } else {
+        my $matches=$images{$target} // [];
+        $path=$matches->[0] if @$matches==1;
+    }
+    return $old unless defined $path && image_path($path) && plain_file($path)
+        && (!length(index_oid($path)) || staged_equal($path));
+    my $uri=destination($path)->{uri};
+    unless ($markdown) {
+        $alt=basename($path);
+        $alt =~ s/[\[\]\\]/\\$&/g;
+        $alt .= "|$width" if defined $width;
+    }
+    return "![$alt](<$uri>)";
+}
+sub rewrite {
+    my ($data,$note)=@_;
+    my ($fence,$out)=('','');
+    for my $line (split /(?<=\n)/,$data) {
+        if ($line =~ /^\s*(`{3,}|~{3,})/) {
+            my $marker=$1;
+            if (!$fence) { $fence=$marker; }
+            elsif (substr($marker,0,1) eq substr($fence,0,1) && length($marker)>=length($fence)) { $fence=''; }
+        } elsif (!$fence && $line !~ /`|^ {4}|^\t/) {
             $line =~ s{(?<!\\)!\[\[([^\]\r\n#|]+)(?:\|(\d+(?:x\d+)?))?\]\]}{
-                my ($target,$width,$old)=($1,$2,$&);
-                my $path;
-                if ($target =~ m{/}) {
-                    $path = $target if exists $paths{$target} && image_path($target) && plain_file($target);
-                } else {
-                    my $matches = $images{$target} // [];
-                    $path = $matches->[0] if @$matches == 1;
-                }
-                if (defined $path && (!length(index_oid($path)) || staged_equal($path))) {
-                    my $info = destination($path);
-                    my $alt = basename($path);
-                    $alt =~ s/[\[\]\\]/\\$&/g;
-                    $alt .= "|$width" if defined $width;
-                    "![$alt](<$info->{uri}>)"
-                } else { $old }
+                replace_image($1,$2,$&,$note,undef,0)
+            }ge;
+            # Angle destinations support spaces and parentheses; bare paths
+            # allow one balanced pair (ambiguous/escaped syntax is preserved).
+            $line =~ s{(?<!\\)!\[([^\]\r\n]*)\]\((?:<([^<>\r\n]+)>|((?:[^()\s<>\\]|\([^()\r\n]*\))+))\)}{
+                replace_image(defined($2)?$2:$3,undef,$&,$note,$1,1)
             }ge;
         }
-        $out .= $line;
+        $out.=$line;
     }
     return $out;
 }
@@ -245,7 +258,7 @@ for my $p (@staged) {
     if (time - (stat($p))[9] < $age) {
         # Leave a staged active edit for the next automatic backup.
         die "Recent image embed; retry after the quiet interval: $p\n"
-            if $before =~ /!\[\[[^\]\r\n]+\.(?:png|jpe?g|gif|bmp|tiff?|webp|avif|svg|heic|heif)(?:\|[^\]]*)?\]\]/i;
+            if $before =~ /!\[/;
         next;
     }
     my $after = rewrite($before,$p);
@@ -275,7 +288,7 @@ for my $p (sort keys %copies) {
 my %visible_notes = map { $_=>1 } grep {/\.md$/i && plain_file($_)} keys %paths;
 find({ no_chdir=>1, wanted=>sub {
     my $p=$File::Find::name;
-    if (-d $p && (basename($p) =~ /^\.(?:git|obsidian|script|knewrova)$/ || -l $p)) { $File::Find::prune=1; return; }
+    if (-d $p && (basename($p) =~ /^\.(?:git|obsidian|knewrova|github)$/ || -l $p)) { $File::Find::prune=1; return; }
     $p =~ s{^\./}{};
     $visible_notes{$p}=1 if $p =~ /\.md$/i && plain_file($p);
 }}, '.');

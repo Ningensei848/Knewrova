@@ -10,8 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - run: bash .github/tests/run.sh
-      - run: bash .github/tests/pipeline.sh
+      - run: bash .github/tests/posix.sh
   windows-powershell:
     runs-on: windows-latest
     steps:
@@ -25,6 +24,5 @@ jobs:
             if ($errors) { throw "$($_.FullName): $errors" }
           }
           ./.github/tests/windows.ps1
-          ./.github/tests/launcher.ps1
       - shell: bash
-        run: bash .github/tests/pipeline.sh
+        run: bash .github/tests/posix.sh
