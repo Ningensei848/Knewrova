@@ -1,22 +1,19 @@
 # Knewrova
 
-閉域内の SMB 共有に置いた Git ベアリポジトリを使って、Obsidian のチーム資料を配布・更新するための構成です。
+閉域の共有フォルダを使い、Obsidianで日々の業務ノートを共有するためのVaultです。
 
-| 作業 | 使う場所 |
+| フォルダ | 使い方 |
 | --- | --- |
-| 個人の日誌や下書き | チームのクローンの外にある、自分のローカル Vault |
-| チームで共有する資料 | チームの作業コピーにある `Shared/` と子リポジトリ |
-| 入門教材 | 親が子コミットを指定する教材リポジトリ。受講者は別フォルダに展開した練習用コピーを開く |
+| Shared | チームの資料・担当領域・共同編集するノート |
+| Attachments | 画像などの添付ファイル |
+| Templates | 日誌・メモのひな型 |
+| MyWork | 空のひな型。個人ノートは共有クローンの外の個人Vaultに保存 |
 
-## 始め方
+## 最初に行うこと
 
-1. [導入手順](__Document/install.md)で共有クローンと個人Vaultを用意する。
-2. [構成と更新手順](__Document/architecture.md)で親・子とSMBの管理範囲を確認する。
-3. 更新途中で困ったら、PowerShellで `& ./.knewrova/knewrova.ps1 doctor`（Git Bashでは `bash .knewrova/knewrova doctor`）を実行する。[復旧手順](__Document/recovery.md)
+1. 管理者から承認済みのVaultとObsidian設定を受け取る。
+2. ObsidianでこのフォルダをVaultとして開く。
+3. 共有するノートはSharedの担当領域で作る。個人の日誌は個人Vaultで作る。
+4. 自動同期が許可され設定済みの場合、通常は書いて保存するだけでよい。同期エラーは管理者に知らせる。
 
-管理者が Git アダプターを一度設定すると、利用者は Obsidian Git の自動コミット・自動 push または Commit-and-sync をそのまま使える。コミット前の添付退避、管轄する子の自動コミット、先行 push、上流同期を統合する。[自動同期の導入と制約](__Document/automatic-sync.md)
-
-
-## 既存端末の移行（必須）
-
-旧フックまたは旧 Git アダプターを使用している場合、Obsidianを閉じてバックアップし、更新後すぐに `& ./.knewrova/knewrova.ps1 doctor -Fix` を実行する。旧 `.script/` は撤去済みであり、移行前に同期を再開しない。初回設定・管理コマンドの詳細は [導入手順](__Document/install.md) を参照。
+管理者向けの[導入・復旧手順](.knewrova/docs/guide.md)と[内部設計](.knewrova/docs/internals.md)は隠しディレクトリに収めています。Obsidianの検索には含めず、ファイルブラウザーまたはGitで参照してください。

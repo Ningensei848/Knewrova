@@ -1,7 +1,14 @@
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
-Import-Module (Join-Path $root '.knewrova/lib/Knewrova.Core.psm1') -Force
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+# Independent fixture helpers; do not load the production executable as a module.
+function Invoke-KnewrovaGit {
+    & git.exe @args
+    if ($LASTEXITCODE) { throw "Fixture git failed: $args" }
+}
+function Open-KnewrovaLock([string]$Path) {
+    [IO.File]::Open($Path,'OpenOrCreate','ReadWrite','None')
+}
 $temp = Join-Path ([IO.Path]::GetTempPath()) "knewrova-test-$([guid]::NewGuid().ToString('N'))"
 $share = Join-Path $temp 'share'
 $vault = Join-Path $temp 'test vault'
@@ -20,13 +27,22 @@ try {
     }
     @{ schema = 1; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifest -Encoding UTF8
     $digest = (Get-FileHash -LiteralPath $manifest).Hash
-    Set-Content -LiteralPath (Join-Path $vault '.env') -Value "PLUGINS_SOURCE_DIR=$share"
+    New-Item -ItemType Directory -Path (Join-Path $vault '.knewrova') | Out-Null
+    Set-Content -LiteralPath (Join-Path $vault '.knewrova/.env') -Value "PLUGINS_SOURCE_DIR=$share"
     $declined = $false
     try { & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 ('0' * 64) -Y } catch { $declined = $true }
     if (-not $declined) { throw 'Invalid manifest hash passed.' }
+    $templater=Join-Path $vault '.obsidian/plugins/templater-obsidian'
+    New-Item -ItemType Directory -Path $templater | Out-Null
+    Set-Content (Join-Path $templater 'data.json') '{"templates_folder":"Other","user_scripts_folder":"","personal":true}'
+    Set-Content (Join-Path $vault '.obsidian/app.json') '{"attachmentFolderPath":"Other","alwaysUpdateLinks":true}'
     & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 $digest -DryRun
     if ((Get-Content -LiteralPath (Join-Path $local 'main.js')) -ne '// old fixture') { throw 'Dry run wrote files.' }
     & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 $digest -Y
+    $app=Get-Content (Join-Path $vault '.obsidian/app.json') -Raw | ConvertFrom-Json
+    $tpl=Get-Content (Join-Path $vault '.obsidian/templates.json') -Raw | ConvertFrom-Json
+    $tp=Get-Content (Join-Path $templater 'data.json') -Raw | ConvertFrom-Json
+    if ($app.attachmentFolderPath -ne 'Attachments' -or -not $app.alwaysUpdateLinks -or $tpl.folder -ne 'Templates' -or $tp.templates_folder -ne 'Templates' -or $tp.user_scripts_folder -ne 'Templates' -or -not $tp.personal) { throw 'Vault layout configuration failed.' }
     if ((Get-Content -LiteralPath (Join-Path $local 'main.js')) -ne '// approved fixture') { throw 'Installation did not apply.' }
     if ((Get-Content -LiteralPath (Join-Path $local 'data.json')) -ne '{"personal":true}') { throw 'Local settings were lost.' }
     $backup = @(Get-ChildItem -LiteralPath (Join-Path $vault '.obsidian') -Filter 'knewrova-backup-*')
@@ -79,7 +95,7 @@ try {
         throw 'Push did not update the expected repository.'
     }
 
-    # Admin provisioning, clone + desired topology, repeated init, and migration.
+    # Admin provisioning, clone + desired topology, repeated init, and doctor.
     $cli = Join-Path $root '.knewrova/knewrova.ps1'
     $parentBare=Join-Path $temp 'topology-parent.git'
     $childBare=Join-Path $temp 'topology-child.git'
@@ -109,25 +125,60 @@ try {
     if ((Invoke-KnewrovaGit -C $clone write-tree) -ne $gitlink -or
         (Invoke-KnewrovaGit -C $child rev-parse HEAD) -ne $childHead -or
         (Invoke-KnewrovaGit -C $child symbolic-ref --short HEAD) -ne 'main') { throw 'Repeated init did not converge.' }
-    Invoke-KnewrovaGit -C $clone config core.hooksPath '.script/__DoNotTouch/hooks'
-    Invoke-KnewrovaGit -C $child config core.hooksPath '.script/knewrova-hooks/bin'
-    $sidecarDir=Join-Path $clone '.obsidian/knewrova'
-    New-Item -ItemType Directory -Force -Path $sidecarDir | Out-Null
-    $sidecar=Join-Path $sidecarDir 'legacy.exe.paths'
-    [IO.File]::WriteAllLines($sidecar, @('git.exe','bash.exe',(Join-Path $clone '.script/knewrova-hooks/knewrova-sync.sh')))
+    Invoke-KnewrovaGit -C $clone config core.hooksPath 'wrong-hooks'
+    Invoke-KnewrovaGit -C $child config core.hooksPath 'wrong-hooks'
     & $cli doctor -RepoRoot $clone -TopologyFile $map -EnvFile $envFile
-    if ((Invoke-KnewrovaGit -C $clone config core.hooksPath) -ne '.script/__DoNotTouch/hooks') { throw 'Read-only doctor changed configuration.' }
+    if ((Invoke-KnewrovaGit -C $clone config core.hooksPath) -ne 'wrong-hooks') { throw 'Read-only doctor changed configuration.' }
     & $cli doctor -Fix -RepoRoot $clone -TopologyFile $map -EnvFile $envFile
     foreach ($work in @($clone,$child)) {
-        if ((Invoke-KnewrovaGit -C $work config core.hooksPath) -notmatch '\.knewrova/hooks$') { throw 'Doctor did not migrate hooks.' }
+        if ((Invoke-KnewrovaGit -C $work config core.hooksPath) -notmatch '\.knewrova/hooks$') { throw 'Doctor did not restore hooks.' }
+        if ((Invoke-KnewrovaGit -C $work config core.autocrlf) -ne 'false') { throw 'Expected LF config.' }
     }
-    if ([IO.Path]::GetFullPath([IO.File]::ReadAllLines($sidecar)[2]) -ne [IO.Path]::GetFullPath((Join-Path $root '.knewrova/knewrova'))) { throw 'Doctor did not migrate launcher sidecar.' }
     if ((Invoke-KnewrovaGit -C $clone write-tree) -ne $gitlink) { throw 'Doctor modified index.' }
     Set-Content -LiteralPath (Join-Path $child 'uncommitted.md') -Value 'preserve'
     $declined=$false
     try { & $cli init -RepoRoot $clone -CloneFrom $parentBare -TopologyFile $map -EnvFile $envFile } catch { $declined=$true }
     if (-not $declined -or (Get-Content -LiteralPath (Join-Path $child 'uncommitted.md')) -ne 'preserve') { throw 'Dirty child was not protected.' }
-    Write-Host 'Topology, repeat initialization, migration and dirty-child checks passed.'
+    Write-Host 'Topology, repeat initialization, doctor and dirty-child checks passed.'
+} finally {
+    Remove-Item -LiteralPath $temp -Recurse -Force
+}
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$temp = Join-Path ([IO.Path]::GetTempPath()) "knewrova-launcher-$([guid]::NewGuid().ToString('N'))"
+try {
+    New-Item -ItemType Directory -Path $temp | Out-Null
+    $git = (Get-Command git.exe).Source
+    & $git -C $temp init -q -b main
+    if ($LASTEXITCODE) { throw 'Git init failed.' }
+    $dir = Join-Path $temp '.obsidian/plugins/obsidian-git'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir 'data.json') -Value '{"other":true}'
+    & (Join-Path $root '.knewrova/knewrova.ps1') install-hooks -EnableAutomaticSync -RepoRoot $temp -GitExe $git
+    $exe = Join-Path $temp '.obsidian/knewrova/knewrova-git.exe'
+    $version = & $exe --version
+    if ($LASTEXITCODE -or ($version -join ' ') -notmatch '^git version ') { throw 'Adapter output was not forwarded.' }
+    $settings = Get-Content -Raw -LiteralPath (Join-Path $dir 'data.json') | ConvertFrom-Json
+    if ($settings.updateSubmodules -or -not $settings.other -or $settings.autoPushInterval -ne 20) { throw 'Settings were not merged.' }
+    # The adapter configuration is repository-local. Use a test repo with its
+    # actual hook path set to the checked-out source.
+    & $git -C $temp config --local core.hooksPath (Join-Path $root '.knewrova/hooks')
+    & $exe -C $temp -c user.name=Tester -c user.email=test@example.invalid commit --allow-empty -m 'message with spaces'
+    if ($LASTEXITCODE) { throw 'Launcher commit failed.' }
+    $message = & $git -C $temp log -1 --format=%s
+    if ($message -ne 'message with spaces') { throw 'Arguments were not forwarded.' }
+    $head = & $exe -C $temp rev-parse HEAD
+    if ($head -ne (& $git -C $temp rev-parse HEAD)) { throw 'Adapter output differs from Git.' }
+    $payload = 'data with spaces'
+    $actual = $payload | & $exe -C $temp hash-object --stdin
+    $expected = $payload | & $git -C $temp hash-object --stdin
+    if ($actual -ne $expected) { throw "Adapter input differs: expected $expected, got $actual." }
+    & (Join-Path $root '.knewrova/knewrova.ps1') install-hooks -EnableAutomaticSync -RepoRoot $temp -GitExe $git -ManualOnly
+    $settings = Get-Content -Raw -LiteralPath (Join-Path $dir 'data.json') | ConvertFrom-Json
+    if ($settings.autoSaveInterval -ne 0 -or $settings.autoPushInterval -ne 0 -or -not $settings.disablePush) {
+        throw 'Policy-safe manual fallback did not disable automatic sync.'
+    }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }

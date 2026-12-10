@@ -1,13 +1,15 @@
-# Local Vault configuration and private work
+# Private and machine-local state
 /.obsidian/
 /MyWork/
-/user-map.json
-/id_list.txt
-/.env
-/.env.*
-!/.env.example
+.env
+.env.*
+!.env.example
+user-map.json
+id_list.txt
+*.exe
+*.exe.paths
 
-# OS / editor state
+# OS / editor / generated files
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -18,8 +20,6 @@ desktop.ini
 *.tmp
 *.bak
 *.log
-
-# Test caches and offline export archives
 __pycache__/
 .pytest_cache/
 node_modules/

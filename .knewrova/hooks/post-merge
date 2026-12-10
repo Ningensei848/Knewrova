@@ -1,6 +1,2 @@
-#!/usr/bin/env bash
-set -euo pipefail
-[[ ${KNEWROVA_PIPELINE_ACTIVE:-} != 1 ]] || exit 0
-root=$(git rev-parse --show-toplevel)
-[[ $(git -C "$root" config --local --get knewrova.pipeline || true) == true ]] || exit 0
-exec bash "$(dirname "$0")/../knewrova" --follow "$root"
+#!/bin/sh
+exec "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/knewrova" hook-post-merge "$@"
