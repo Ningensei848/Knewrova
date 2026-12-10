@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)][ValidateSet('init','sync','doctor','obsidian','install-hooks','admin-init-bare','init-personal','lock-run')][string]$Command='doctor',
-    [string]$RepoRoot=(Split-Path -Parent $PSScriptRoot),
+    [string]$RepoRoot,
     [string]$EnvFile,
     [string]$TopologyFile,
     [string]$GitExe,
@@ -762,6 +762,7 @@ function Initialize-Bares($Topology,[string]$Root,[switch]$DryRun) {
 }
 
 if ($Command -eq "lock-run") { Invoke-LockedCommand; exit }
+if (-not $RepoRoot) { $RepoRoot=Split-Path -Parent $PSScriptRoot }
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 if (-not $EnvFile) { $EnvFile=Join-Path $RepoRoot '.knewrova/.env' }
