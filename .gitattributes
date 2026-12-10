@@ -116,12 +116,6 @@ Thumbs.db binary
 desktop.ini binary
 
 /.knewrova/hooks/pre-commit text eol=lf
-/.script/__DoNotTouch/hooks/pre-push text eol=lf
 /.knewrova/knewrova text eol=lf
-/.script/__DoNotTouch/hooks/post-merge text eol=lf
 /.knewrova/hooks/* text eol=lf
 *.pl text eol=lf
-/.script/__DoNotTouch/hooks/* text eol=lf
-/.script/knewrova-hooks/bin/* text eol=lf
-/.script/knewrova-hooks/knewrova-sync.sh text eol=lf
-/.knewrova/knewrova text eol=lf

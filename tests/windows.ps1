@@ -102,6 +102,9 @@ try {
     $child=Join-Path $clone 'Shared/Child'
     $gitlink=Invoke-KnewrovaGit -C $clone write-tree
     $childHead=Invoke-KnewrovaGit -C $child rev-parse HEAD
+    if ((Invoke-KnewrovaGit -C $child config --local user.name) -ne 'Tester' -or
+        (Invoke-KnewrovaGit -C $child config --local user.email) -ne 'test@example.invalid') { throw 'Managed child identity was not initialized.' }
+
     & $cli init -RepoRoot $clone -CloneFrom $parentBare -TopologyFile $map -EnvFile $envFile
     if ((Invoke-KnewrovaGit -C $clone write-tree) -ne $gitlink -or
         (Invoke-KnewrovaGit -C $child rev-parse HEAD) -ne $childHead -or

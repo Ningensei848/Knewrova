@@ -21,3 +21,8 @@ Git Bashで `bash .knewrova/knewrova doctor` を実行する。端末のファ�
 承認済みの共有フォルダのローカルリポジトリであることを確認してから、対象操作に限り
 `git -c protocol.file.allow=always submodule update --init --recursive` を実行してください。
 URL を一つずつ確認し、グローバル設定で file transport を許可しないでください。
+
+
+## 旧パスを使っている場合
+
+Obsidianを閉じ、ノートをバックアップしてから `& ./.knewrova/knewrova.ps1 doctor -Fix` を実行する。旧 .script ディレクトリは存在しない。既知の親子のフック設定とランチャーの sidecar を移行するが、未コミット変更・競合・Detached HEAD・残存ジャーナルを強制的に破棄しない。未解決の警告は管理者が内容を確認して解消する。
