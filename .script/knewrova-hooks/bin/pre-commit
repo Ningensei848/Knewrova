@@ -1,24 +1,2 @@
 #!/usr/bin/env bash
-# The wrapper prepares before Git acquires its commit/index state.
-set -euo pipefail
-limit=$(git config --default 10485760 --get knewrova.maxAttachmentBytes)
-[[ $limit =~ ^[1-9][0-9]{0,14}$ ]] || exit 1
-git diff --cached --no-renames --name-only --diff-filter=ACMT -z -- |
-  while IFS= read -r -d '' path; do
-    if [[ ${path,,} == mywork/* ]]; then
-      printf '[Knewrova] Private notes must be outside the shared clone: %q\n' "$path" >&2
-      exit 1
-    fi
-    case ${path,,} in
-      *.png|*.jpg|*.jpeg|*.gif|*.bmp|*.tif|*.tiff|*.webp|*.svg|*.avif|*.heic|*.heif|*.pdf)
-        type=$(git cat-file -t ":$path")
-        if [[ $type == blob ]]; then
-          size=$(git cat-file -s ":$path")
-          if (( size > limit )); then
-            printf '[Knewrova] Attachment exceeds %s bytes: %q (%s bytes). Retry after the edit is stable.\n' "$limit" "$path" "$size" >&2
-            exit 1
-          fi
-        fi
-        ;;
-    esac
-  done
+exec bash "$(dirname "$0")/../../../.knewrova/hooks/pre-commit" "$@"

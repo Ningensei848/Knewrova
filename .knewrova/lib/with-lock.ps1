@@ -17,7 +17,10 @@ try {
     [Console]::Error.WriteLine("[Knewrova] Cannot acquire lock: $path")
     exit 1
 }
+$marker = "$path.token"
 try {
+    $env:KNEWROVA_LOCK_TOKEN = [Guid]::NewGuid().ToString('N')
+    [IO.File]::WriteAllText($marker, $env:KNEWROVA_LOCK_TOKEN, (New-Object Text.UTF8Encoding($false)))
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $command
     $start.Arguments = ($arguments | ForEach-Object { Quote-Argument $_ }) -join ' '
@@ -32,5 +35,5 @@ try {
     [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($stdout,$stderr))
     exit $process.ExitCode
 } finally {
-    $handle.Dispose()
+    try { if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force } } finally { $handle.Dispose() }
 }

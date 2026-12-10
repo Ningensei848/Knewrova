@@ -16,7 +16,7 @@ git -C R:/Knewrova.git config receive.denyDeletes true
 git clone -- R:/Knewrova.git Knewrova
 cd Knewrova
 git -c protocol.file.allow=always submodule update --init -- modules/obsidian-guide
-git config --local core.hooksPath .script/knewrova-hooks/bin
+git config --local core.hooksPath .knewrova/hooks
 ```
 
 教材の子パスは登録済みの場合の例。既存の子も同じフックを使う場合は `.script/__DoNotTouch/Set-HooksPath-For-Submodules.ps1` を使う。ローカルの `.env` に `TEAM_REPO` を指定する。従来のWindowsセットアップは必要なものだけ [セットアップの一覧](../.script/README.md) から実行できる。

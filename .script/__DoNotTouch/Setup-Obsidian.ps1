@@ -236,7 +236,7 @@ try {
     Initialize-DefaultJsons -ObsRoot $obsidianRoot -Force:$Force -Backup:$Backup -DryRun:$DryRun -VaultRoot:$vaultRoot
 
     if ($EnableAutomaticSync -and -not $DryRun) {
-        $installer = Join-Path $PSScriptRoot '../knewrova-hooks/install.ps1'
+        $installer = Join-Path $PSScriptRoot '../../.knewrova/install.ps1'
         & $installer -RepoRoot $vaultRoot -ObsidianCli $ObsidianCli -VaultId $VaultId
     }
     exit 0

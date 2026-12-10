@@ -30,7 +30,7 @@ git commit -m "Adopt Obsidian work guide v1.1.0"
 管理者がコマンドから同じ経路を実行するときは、Git Bashで次を使う。
 
 ```sh
-bash .script/knewrova-hooks/knewrova-sync.sh -C . push origin main
+bash .knewrova/knewrova -C . push origin main
 ```
 
 共有ベアの ACL と非 fast-forward・削除拒否を管理者が設定し、書き込みを行う端末はすべてアダプターへ移行する。古い子コミットの到達性は親送信前に確認する。

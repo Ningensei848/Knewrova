@@ -9,7 +9,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 
 init() { git init -q -b main "$1"; }
 reject() { if "$@"; then printf 'Unexpected success: %s\n' "$*" >&2; exit 1; fi; }
-hook="$root/.script/__DoNotTouch/hooks/pre-commit"
+hook="$root/.knewrova/hooks/pre-commit"
 cd "$tmp"
 init 'child 素材'
 cd 'child 素材'
