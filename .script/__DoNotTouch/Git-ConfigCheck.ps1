@@ -310,7 +310,6 @@ try {
 
   Write-Section "GLOBAL git config (ユーザー全体)"
   $globalDesired = [ordered]@{
-  "protocol.file.allow"      = "always";
   "init.defaultBranch"       = "main";
   "core.longpaths"           = "true";
   "core.autocrlf"            = "true";
@@ -395,10 +394,6 @@ try {
     "pull.ff"                 = "true";
     "pull.rebase"             = "false";
     "merge.ff"                = "true";
-    "merge.ours.name"         = "Prefer OURS (local~=origin) Version"; # cf. `.gitattributes`
-    "merge.ours.driver"       = "true";       # なにもせず (ours) を残す (cp %A %A と同等)
-    "merge.theirs.name"       = "Prefer THEIRS (upstream) Version"; # cf. `.gitattributes`
-    "merge.theirs.driver"     = "cp %B %A"; # %B（theirs）を結果ファイル %A にコピー
     "push.autoSetupRemote"    = "true";
     "push.default"            = "simple";
     "rebase.autoStash"        = "true";
@@ -491,7 +486,6 @@ try {
 # ------------------------------
 # rev.4.2:
 #   - Ensure-GitConfigs に GLOBAL を追加（--global 設定の宣言的適用）
-#   - protocol.file.allow=always を GLOBAL セクションで適用
 #   - Summary に GLOBAL を追加
 # rev.4.1:
 #   - 重複関数を排除、未閉じ波括弧を修正

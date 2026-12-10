@@ -1,9 +1,17 @@
----
-tags:
-  - readme
-title: Welcome
----
+# Knewrova
 
-# Knewrova\[ult\]: Connecting _knewledge_, moving **beyond**
+閉域内の SMB 共有に置いた Git ベアリポジトリを使って、Obsidian のチーム資料を配布・更新するための構成です。
 
-知識を繋ぐ、越えていく
+| 作業 | 使う場所 |
+| --- | --- |
+| 個人の日誌や下書き | チームのクローンの外にある、自分のローカル Vault |
+| チームで共有する資料 | チームの作業コピーにある `Shared/` と子リポジトリ |
+| 入門教材 | 親が子コミットを指定する教材リポジトリ。受講者は別フォルダに展開した練習用コピーを開く |
+
+## 始め方
+
+1. [導入手順](__Document/install.md)で共有クローンと個人Vaultを用意する。
+2. [構成と更新手順](__Document/architecture.md)で親・子とSMBの管理範囲を確認する。
+3. 更新途中で困ったら、Git Bashで `bash .knewrova/knewrova doctor` を実行する。[復旧手順](__Document/recovery.md)
+
+共同作業のコミットでは、Gitに追加済みの内容を検査します。画像の移動、リンクの書換え、親から子への自動コミットは行いません。共有先へのpushは、管理手順にある明示コマンドを使います。

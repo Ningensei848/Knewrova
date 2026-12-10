@@ -431,10 +431,12 @@ try {
     if (-not $DryRun) {
         # upstream を取得
         & $GitExe -C "$VaultPath" fetch --prune --tags upstream
+        if ($LASTEXITCODE -ne 0) { throw "upstream fetch failed." }
         Write-Log INFO "fetch 完了: upstream（--prune --tags）"
 
         # upstream/<HEAD> を基準に rebase
         & $GitExe -C "$VaultPath" rebase "upstream/$upBranch"
+        if ($LASTEXITCODE -ne 0) { throw "upstream rebase failed." }
         Write-Log INFO "rebase 完了: $currentBranch <- upstream/$upBranch"
     } else {
         Write-Log INFO "[DryRun] 実行予定: git -C `"$VaultPath`" fetch --prune --tags upstream"
@@ -450,14 +452,13 @@ try {
 try {
     if (-not $DryRun) {
         & $GitExe -C "$VaultPath" submodule sync --recursive
-        & $GitExe -C "$VaultPath" submodule update --init --recursive --merge
+        if ($LASTEXITCODE -ne 0) { throw "submodule sync failed." }
+        & $GitExe -C "$VaultPath" -c protocol.file.allow=always submodule update --init --recursive --checkout
+        if ($LASTEXITCODE -ne 0) { throw "submodule update failed." }
         Write-Log INFO "サブモジュールの sync/update を実行しました。"
-        & $GitExe -C "$VaultPath" -c user.name="Copilot" -c user.email="copilot@example.local" commit -m "Add: Submodules"
-
     } else {
         Write-Log INFO "[DryRun] 実行予定: git -C `"$VaultPath`" submodule sync --recursive"
-        Write-Log INFO "[DryRun] 実行予定: git -C `"$VaultPath`" submodule update --init --recursive --merge"
-        Write-Log INFO "[DryRun] 実行予定: git -C `"$VaultPath`" commit -m `"Add: Submodules`""
+        Write-Log INFO "[DryRun] 実行予定: git -C `"$VaultPath`" -c protocol.file.allow=always submodule update --init --recursive --checkout"
     }
 } catch {
     Write-Log ERROR ("サブモジュールの同期・更新に失敗: " + $_.Exception.Message)
@@ -487,7 +488,6 @@ try {
             Write-Log WARN "起動対象スクリプトが見つからないためスキップします: $scriptPath"
             continue
         }
-        $needsY = ($relPath -eq ".script\__DoNotTouch\Setup-Obsidian.ps1")
 
         if (-not $DryRun) {
             $argList = @(
@@ -496,7 +496,6 @@ try {
                 '-STA',
                 '-File', "`"$scriptPath`""
             )
-            if ($needsY) { $argList += '-Y' }   # ← 追加（-File の後ろ）
             # 親が DryRun なら子へも DryRun 継承
             if ($DryRun) { $argList += '-DryRun' }
 
@@ -517,9 +516,8 @@ try {
             }
             Write-Log INFO "外部スクリプト実行完了（ExitCode=0）: $scriptPath"
         } else {
-            $dryArgs = '-ExecutionPolicy Bypass -NoProfile -STA -File "' + $scriptPath
+            $dryArgs = '-ExecutionPolicy Bypass -NoProfile -STA -File "' + $scriptPath + '"'
             $dryArgs += ' -DryRun'
-            if ($needsY) { $dryArgs += ' -Y' }  # 表示側も整合
             Write-Log INFO "[DryRun] 外部スクリプト起動をスキップ: $scriptPath"
             Write-Log INFO "[DryRun] 実行予定: $psExe $dryArgs"
         }

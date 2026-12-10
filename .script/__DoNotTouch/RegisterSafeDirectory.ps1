@@ -372,9 +372,10 @@ function main{
     }
 
     # --- git config for submodules ---
-    & $git config --global protocol.file.allow always
-    & $git config --global core.longpaths true
     foreach($p in $toAdd){
+      if ($p.Contains('*') -or -not (Test-Path -LiteralPath $p -PathType Container)) {
+        throw "safe.directory requires an existing, exact path: $p"
+      }
       & $git config --global --add safe.directory $p
       if($LASTEXITCODE -ne 0){ Write-Warning "Failed: $p" } else { Write-Host "Added: $p" }
     }
