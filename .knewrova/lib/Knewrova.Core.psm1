@@ -89,3 +89,12 @@ function Assert-KnewrovaBare([string]$Path) {
 function Test-KnewrovaClean([string]$Root) {
     return -not @(Invoke-KnewrovaGit -C $Root status --porcelain --untracked-files=normal --ignore-submodules=none).Count
 }
+
+function Invoke-KnewrovaBashEntry([string]$GitExe,[string]$BashExe,[string]$ScriptPath,[string[]]$Arguments) {
+    $old=$env:KNEWROVA_REAL_GIT
+    try {
+        $env:KNEWROVA_REAL_GIT=$GitExe
+        & $BashExe $ScriptPath @Arguments
+        if ($LASTEXITCODE) { throw "Knewrova exited with code $LASTEXITCODE." }
+    } finally { $env:KNEWROVA_REAL_GIT=$old }
+}

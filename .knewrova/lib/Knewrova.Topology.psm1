@@ -56,6 +56,20 @@ foreach ($plugin in Get-ChildItem -LiteralPath $local -Directory) {
         Assert-KnewrovaPlainItem $file
         if ((Get-Digest $file) -ne $files[$name]) { throw "Plugin file SHA-256 mismatch: $name" }
     }
+    # A verified identical package needs no replacement or extra backup.
+    $unchanged = $true
+    foreach ($name in $files.Keys) {
+        $installed=Join-Path $local $name
+        if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) { $unchanged=$false; continue }
+        Assert-KnewrovaPlainItem $installed
+        if ((Get-Digest $installed) -ne $files[$name]) { $unchanged=$false }
+    }
+    foreach ($item in Get-ChildItem -LiteralPath $plugin.FullName -Recurse -Force -File) {
+        Assert-KnewrovaPlainItem $item.FullName
+        $name=$item.FullName.Substring($local.Length+1).Replace('\','/')
+        if (-not $files.ContainsKey($name) -and $name -notin @("$($plugin.Name)/data.json","$($plugin.Name)/data.default.json")) { $unchanged=$false }
+    }
+    if ($unchanged) { Write-Host "Already verified: $($plugin.Name)"; continue }
     $plan += $plugin
 }
 if (-not $plan.Count) { Write-Host 'No installed plugins matched the approved manifest.'; return }
@@ -436,8 +450,8 @@ function Sync-KnewrovaObsidianWorkspace([string]$Root,[hashtable]$Config,[string
         Sync-KnewrovaPlugins -RepoRoot $Root -settings $Config -ManifestSha256 $ManifestSha256 -DryRun:$DryRun -Y:$Y
     }
 }
-function Invoke-KnewrovaDoctor([string]$Root,[string]$GitExe,[switch]$Fix) {
-    & (Get-KnewrovaBash $GitExe) (Join-Path $PSScriptRoot '../knewrova') doctor $Root
+function Invoke-KnewrovaDoctor([string]$Root,[string]$GitExe,[string]$BashExe,[switch]$Fix) {
+    Invoke-KnewrovaBashEntry $GitExe $BashExe (Join-Path $PSScriptRoot '../knewrova') @('doctor',$Root)
     if ($LASTEXITCODE) { throw 'Git diagnostics failed.' }
     $state=Join-Path (Invoke-KnewrovaGit -C $Root rev-parse --absolute-git-dir) 'knewrova-state'
     if (Test-Path -LiteralPath (Join-Path $state 'media-pending.json')) { Write-Warning 'Pending media journal. Preserve the workspace; retry the adapter after reviewing recovery.md.' }

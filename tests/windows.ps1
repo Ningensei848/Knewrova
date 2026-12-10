@@ -33,6 +33,10 @@ try {
     if ($backup.Count -ne 1 -or (Get-Content -LiteralPath (Join-Path $backup[0].FullName 'test-plugin/main.js')) -ne '// old fixture') {
         throw 'Backup missing.'
     }
+    & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 $digest -Y
+    if (@(Get-ChildItem -LiteralPath (Join-Path $vault '.obsidian') -Filter 'knewrova-backup-*').Count -ne 1) {
+        throw 'Unchanged plugin deployment created another backup.'
+    }
     Set-Content -LiteralPath (Join-Path $source 'main.js') -Value '// unexpected fixture'
     $declined = $false
     try { & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 $digest -Y } catch { $declined = $true }
@@ -114,7 +118,7 @@ try {
     foreach ($work in @($clone,$child)) {
         if ((Invoke-KnewrovaGit -C $work config core.hooksPath) -notmatch '\.knewrova/hooks$') { throw 'Doctor did not migrate hooks.' }
     }
-    if ([IO.File]::ReadAllLines($sidecar)[2] -notmatch '\.knewrova[\/]knewrova$') { throw 'Doctor did not migrate launcher sidecar.' }
+    if ([IO.Path]::GetFullPath([IO.File]::ReadAllLines($sidecar)[2]) -ne [IO.Path]::GetFullPath((Join-Path $root '.knewrova/knewrova'))) { throw 'Doctor did not migrate launcher sidecar.' }
     if ((Invoke-KnewrovaGit -C $clone write-tree) -ne $gitlink) { throw 'Doctor modified index.' }
     Set-Content -LiteralPath (Join-Path $child 'uncommitted.md') -Value 'preserve'
     $declined=$false

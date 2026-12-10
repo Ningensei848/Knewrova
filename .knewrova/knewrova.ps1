@@ -6,6 +6,7 @@ param(
     [string]$EnvFile,
     [string]$TopologyFile,
     [string]$GitExe,
+    [string]$BashExe,
     [string]$CloneFrom,
     [string]$PersonalPath,
     [string]$ManifestSha256,
@@ -25,6 +26,7 @@ if (-not $EnvFile) { $EnvFile=Join-Path $RepoRoot '.env' }
 $config=Read-KnewrovaEnv $EnvFile
 if (-not $GitExe -and $config['GIT_EXE']) { $GitExe=[Environment]::ExpandEnvironmentVariables($config['GIT_EXE']) }
 $GitExe=Set-KnewrovaGit $GitExe
+if ($BashExe) { $BashExe=(Resolve-Path -LiteralPath $BashExe).ProviderPath } else { $BashExe=Get-KnewrovaBash $GitExe }
 if (-not $TopologyFile) { $TopologyFile=Join-Path $RepoRoot 'user-map.json' }
 $topology=Get-KnewrovaTopology $TopologyFile
 $RepoRoot=[IO.Path]::GetFullPath($RepoRoot)
@@ -34,32 +36,32 @@ switch ($Command) {
         Initialize-KnewrovaWorkspace -Root $RepoRoot -Config $config -Topology $topology -CloneFrom $CloneFrom
         Sync-KnewrovaObsidianWorkspace -Root $RepoRoot -Config $config -ManifestSha256 $ManifestSha256 -Y:$Y
         if ($EnableAutomaticSync -or $ManualOnly) {
-            Install-KnewrovaAdapter -RepoRoot $RepoRoot -GitExe $GitExe -ObsidianCli $ObsidianCli -VaultId $VaultId -ManualOnly:$ManualOnly
+            Install-KnewrovaAdapter -RepoRoot $RepoRoot -GitExe $GitExe -BashExe $BashExe -ObsidianCli $ObsidianCli -VaultId $VaultId -ManualOnly:$ManualOnly
         }
     }
     'install-hooks' {
         if ($DryRun) { throw 'install-hooks is an explicit apply operation.' }
         Set-KnewrovaHooks -Root $RepoRoot
         if ($EnableAutomaticSync -or $ManualOnly) {
-            Install-KnewrovaAdapter -RepoRoot $RepoRoot -GitExe $GitExe -ObsidianCli $ObsidianCli -VaultId $VaultId -ManualOnly:$ManualOnly
+            Install-KnewrovaAdapter -RepoRoot $RepoRoot -GitExe $GitExe -BashExe $BashExe -ObsidianCli $ObsidianCli -VaultId $VaultId -ManualOnly:$ManualOnly
         }
     }
-    'doctor' { Invoke-KnewrovaDoctor -Root $RepoRoot -GitExe $GitExe -Fix:($Fix -and -not $DryRun) }
+    'doctor' { Invoke-KnewrovaDoctor -Root $RepoRoot -GitExe $GitExe -BashExe $BashExe -Fix:($Fix -and -not $DryRun) }
     'obsidian' {
         Sync-KnewrovaObsidianWorkspace -Root $RepoRoot -Config $config -ManifestSha256 $ManifestSha256 -DryRun:$DryRun -Y:$Y
         if (($EnableAutomaticSync -or $ManualOnly) -and -not $DryRun) {
-            Install-KnewrovaAdapter -RepoRoot $RepoRoot -GitExe $GitExe -ObsidianCli $ObsidianCli -VaultId $VaultId -ManualOnly:$ManualOnly
+            Install-KnewrovaAdapter -RepoRoot $RepoRoot -GitExe $GitExe -BashExe $BashExe -ObsidianCli $ObsidianCli -VaultId $VaultId -ManualOnly:$ManualOnly
         }
     }
     'admin-init-bare' { Initialize-KnewrovaBares -Topology $topology -Root $RepoRoot -DryRun:$DryRun }
     'sync' {
         if ($DryRun) { throw 'sync is an explicit apply operation.' }
-        & (Get-KnewrovaBash $GitExe) (Join-Path $PSScriptRoot 'knewrova') sync $RepoRoot
+        Invoke-KnewrovaBashEntry $GitExe $BashExe (Join-Path $PSScriptRoot 'knewrova') @('sync',$RepoRoot)
         if ($LASTEXITCODE) { throw 'Synchronization stopped. Run doctor.' }
     }
     'init-personal' {
         if (-not $PersonalPath -or $DryRun) { throw 'Specify a new -PersonalPath outside the shared clone.' }
-        & (Get-KnewrovaBash $GitExe) (Join-Path $PSScriptRoot 'knewrova') init-personal $PersonalPath
+        Invoke-KnewrovaBashEntry $GitExe $BashExe (Join-Path $PSScriptRoot 'knewrova') @('init-personal',$PersonalPath)
         if ($LASTEXITCODE) { throw 'Personal Vault creation failed.' }
     }
 }
