@@ -7,7 +7,7 @@ function Get-Digest([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
-if (-not $settings) { $settings = Read-KnewrovaEnv (Join-Path $RepoRoot '.env') }
+if (-not $settings) { $settings = Read-KnewrovaEnv (Join-Path $RepoRoot '.knewrova/.env') }
 if (-not $ManifestSha256) { $ManifestSha256 = $settings['PLUGINS_MANIFEST_SHA256'] }
 if ($ManifestSha256 -notmatch '^[0-9a-f]{64}$') { throw 'Set the approved manifest SHA-256 locally.' }
 $share = $settings['PLUGINS_SOURCE_DIR']
@@ -413,7 +413,7 @@ function Initialize-KnewrovaWorkspace([string]$Root,[hashtable]$Config,$Topology
     if ($Config['GIT_USER_NAME']) { Set-KnewrovaExactConfig $Root user.name $Config['GIT_USER_NAME'] }
     if ($Config['GIT_USER_EMAIL']) { Set-KnewrovaExactConfig $Root user.email $Config['GIT_USER_EMAIL'] }
     if ($Topology.sparsePaths) {
-        $paths=@('.knewrova','__Document','__Template','__Attachment')
+        $paths=@('.knewrova','Templates','Attachments')
         foreach ($path in @($Topology.sparsePaths)) { Assert-KnewrovaRelativePath $path; $paths+=$path }
         $paths=@($paths | Sort-Object -Unique)
         $current=@()

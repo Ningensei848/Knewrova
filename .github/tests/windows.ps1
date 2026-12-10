@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Import-Module (Join-Path $root '.knewrova/lib/Knewrova.Core.psm1') -Force
 $temp = Join-Path ([IO.Path]::GetTempPath()) "knewrova-test-$([guid]::NewGuid().ToString('N'))"
 $share = Join-Path $temp 'share'
@@ -20,7 +20,8 @@ try {
     }
     @{ schema = 1; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifest -Encoding UTF8
     $digest = (Get-FileHash -LiteralPath $manifest).Hash
-    Set-Content -LiteralPath (Join-Path $vault '.env') -Value "PLUGINS_SOURCE_DIR=$share"
+    New-Item -ItemType Directory -Path (Join-Path $vault '.knewrova') | Out-Null
+    Set-Content -LiteralPath (Join-Path $vault '.knewrova/.env') -Value "PLUGINS_SOURCE_DIR=$share"
     $declined = $false
     try { & $pluginSync obsidian -RepoRoot $vault -ManifestSha256 ('0' * 64) -Y } catch { $declined = $true }
     if (-not $declined) { throw 'Invalid manifest hash passed.' }

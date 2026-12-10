@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 adapter="$root/.knewrova/knewrova"
 hooks="$root/.knewrova/hooks"
 tmp=$(mktemp -d)
@@ -30,8 +30,8 @@ printf 'initial\n' > "$repo/topic.md"
 g add topic.md
 kg commit -qm initial
 kg push -u origin main
-mkdir -p "$repo/__Attachment"
-image='__Attachment/会議資料 (最終).png'
+mkdir -p "$repo/Attachments"
+image='Attachments/会議資料 (最終).png'
 printf '0123456789abcdefghijklmnopqrstuvwxyz' > "$repo/$image"
 printf '![[会議資料 (最終).png|400]]\n[[ファイル#見出し|別名]]\n' > "$repo/会議.md"
 g add -- "$image" '会議.md'

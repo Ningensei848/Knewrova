@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $temp = Join-Path ([IO.Path]::GetTempPath()) "knewrova-launcher-$([guid]::NewGuid().ToString('N'))"
 try {
     New-Item -ItemType Directory -Path $temp | Out-Null

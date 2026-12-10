@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - run: bash tests/run.sh
-      - run: bash tests/pipeline.sh
+      - run: bash .github/tests/run.sh
+      - run: bash .github/tests/pipeline.sh
   windows-powershell:
     runs-on: windows-latest
     steps:
@@ -24,7 +24,7 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
             if ($errors) { throw "$($_.FullName): $errors" }
           }
-          ./tests/windows.ps1
-          ./tests/launcher.ps1
+          ./.github/tests/windows.ps1
+          ./.github/tests/launcher.ps1
       - shell: bash
-        run: bash tests/pipeline.sh
+        run: bash .github/tests/pipeline.sh

@@ -14,7 +14,7 @@ state_dir() { cg "$1" rev-parse --absolute-git-dir | sed 's|$|/knewrova-state|';
 # Read only named .env values. Never source or eval a local configuration.
 dotenv() {
   local root=$1 key=$2 line val
-  [[ -f "$root/.env" ]] || return 0
+  [[ -f "$root/.knewrova/.env" ]] || return 0
   while IFS= read -r line || [[ -n $line ]]; do
     line=${line%$'\r'}
     [[ $line == "$key="* ]] || continue
@@ -22,7 +22,7 @@ dotenv() {
     if [[ $val == \"*\" ]]; then val=${val:1:${#val}-2}; fi
     printf '%s' "$val"
     return 0
-  done < "$root/.env"
+  done < "$root/.knewrova/.env"
 }
 
 local_path() {

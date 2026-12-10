@@ -22,12 +22,12 @@ $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 Import-Module (Join-Path $PSScriptRoot 'lib/Knewrova.Core.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib/Knewrova.Topology.psm1') -Force
-if (-not $EnvFile) { $EnvFile=Join-Path $RepoRoot '.env' }
+if (-not $EnvFile) { $EnvFile=Join-Path $RepoRoot '.knewrova/.env' }
 $config=Read-KnewrovaEnv $EnvFile
 if (-not $GitExe -and $config['GIT_EXE']) { $GitExe=[Environment]::ExpandEnvironmentVariables($config['GIT_EXE']) }
 $GitExe=Set-KnewrovaGit $GitExe
 if ($BashExe) { $BashExe=(Resolve-Path -LiteralPath $BashExe).ProviderPath } else { $BashExe=Get-KnewrovaBash $GitExe }
-if (-not $TopologyFile) { $TopologyFile=Join-Path $RepoRoot 'user-map.json' }
+if (-not $TopologyFile) { $TopologyFile=Join-Path $RepoRoot '.knewrova/user-map.json' }
 $topology=Get-KnewrovaTopology $TopologyFile
 $RepoRoot=[IO.Path]::GetFullPath($RepoRoot)
 switch ($Command) {
