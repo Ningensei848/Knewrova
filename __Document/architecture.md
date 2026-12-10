@@ -25,14 +25,12 @@ git commit -m "Adopt Obsidian work guide v1.1.0"
 
 ## 共有資料を更新する
 
-1. 子で必要なノートと添付を検査し、コミットと明示的なpushを行う。
-2. 親で記録する子コミットを確認し、gitlink を明示的にステージする。
-3. 親コミットを作り、PowerShellで親のルートから次を実行する。
+[自動同期の導入と動作](automatic-sync.md) に従って Git アダプターを設定する。通常は Obsidian Git の Commit-and-sync や定期同期を使用する。
 
-```powershell
-& ./.knewrova/push.ps1 -Remote origin
+管理者がコマンドから同じ経路を実行するときは、Git Bashで次を使う。
+
+```sh
+bash .script/knewrova-hooks/knewrova-sync.sh -C . push origin main
 ```
 
-別の作業コピーを指定する場合は `-RepoRoot` を使う。このコマンドは現在のブランチを同名のリモートブランチに送る。子からは親にある同コマンドを `-RepoRoot` 指定で実行する。push URL は単一のローカルパスまたは file URI を設定する。Windows の宛先制限に合わせ、SMB には割り当て済みのドライブを使用する。既存のクライアント方針では、共有先のベア名（.git を除く）と端末のユーザープロファイル名が一致する場合に main の更新を許可する。
-
-push コマンドは共有ベア内の `knewrova-push.lock` を排他オープンし、Git終了時に閉じる。空ファイルは常設で、時刻を根拠に削除しない。旧フックを使うクライアントや素の `git push` とも同じ排他を成立させるには、書き込み利用者全員を移行する必要がある。実 SMB の切断・再接続時の挙動は導入先で確認する。ベアは通常の Git の非 fast-forward 拒否を利用し、保護方針と ACL は共有側で管理する。
+共有ベアの ACL と非 fast-forward・削除拒否を管理者が設定し、書き込みを行う端末はすべてアダプターへ移行する。古い子コミットの到達性は親送信前に確認する。

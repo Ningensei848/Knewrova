@@ -4,6 +4,11 @@ param([Parameter(Mandatory)][string]$Remote, [string]$RepoRoot = (Get-Location).
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
+if ((& git -C $RepoRoot config --local --get knewrova.pipeline) -eq 'true') {
+    $adapter = Join-Path $PSScriptRoot '../.script/knewrova-hooks/knewrova-sync.sh'
+    & bash $adapter -C $RepoRoot push $Remote
+    exit $LASTEXITCODE
+}
 $branch = Invoke-KnewrovaGit -C $RepoRoot symbolic-ref --quiet HEAD
 $urls = @(Invoke-KnewrovaGit -C $RepoRoot remote get-url --push --all -- $Remote)
 if ($urls.Count -ne 1) { throw 'Expected exactly one push URL.' }

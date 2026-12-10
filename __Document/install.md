@@ -16,7 +16,7 @@ git -C R:/Knewrova.git config receive.denyDeletes true
 git clone -- R:/Knewrova.git Knewrova
 cd Knewrova
 git -c protocol.file.allow=always submodule update --init -- modules/obsidian-guide
-git config --local core.hooksPath .script/__DoNotTouch/hooks
+git config --local core.hooksPath .script/knewrova-hooks/bin
 ```
 
 教材の子パスは登録済みの場合の例。既存の子も同じフックを使う場合は `.script/__DoNotTouch/Set-HooksPath-For-Submodules.ps1` を使う。ローカルの `.env` に `TEAM_REPO` を指定する。従来のWindowsセットアップは必要なものだけ [セットアップの一覧](../.script/README.md) から実行できる。
@@ -35,7 +35,7 @@ bash .knewrova/knewrova init-personal "../個人 Vault"
 4. `git config --global --show-origin --get-all protocol.file.allow` と `git config --global --show-origin --get-all safe.directory` で、過去に設けた許可を管理者と確認する。既存値を削除・変更する場合は、他のリポジトリへの影響も確認する。
 5. `git status --short --untracked-files=all` で、新しい ignore によって見えるようになった既存ファイルを確認する。共有へ登録するファイルを名前で指定してステージする。
 
-`user-map.json` は用意する場合に端末側で作る。既存パスとリンクを保つため `MyWork/`、`__Attachment/`、`__Template/` の名前は移行時も使える。写真・PDFなど大きい添付は既定10 MiBを超えるとコミットを拒否する。添付を縮小する場合は別コピーで作業し、リンクを確認する。許容サイズを変える管理判断は `knewrova.maxAttachmentBytes` のローカル設定で行う。
+`user-map.json` は用意する場合に端末側で作る。既存パスとリンクを保つため `MyWork/`、`__Attachment/`、`__Template/` の名前は移行時も使える。写真・PDFなど大きい添付は既定10 MiBを超えるとコミットを拒否する。添付を縮小する場合は別コピーで作業し、リンクを確認する。自動添付退避を設定する場合は [自動同期](automatic-sync.md) を参照する。許容サイズを変える管理判断は `knewrova.maxAttachmentBytes` のローカル設定で行う。
 
 ## プラグインを閉域に搬入する
 
@@ -60,3 +60,7 @@ bash .knewrova/knewrova init-personal "../個人 Vault"
 ```
 
 置換前のパッケージは `.obsidian/knewrova-backup-*` に保存する。端末側の `data.json` と `data.default.json` は引き継ぐ。新しいパッケージに必要な実行ファイル・補助ファイルは承認済みマニフェストに漏れなく含める。
+
+## 自動同期を有効にする
+
+[自動同期の導入と動作](automatic-sync.md) に従い、管理者が Git アダプターを構成する。既存の共有先・ユーザー権限は実環境に合わせる。

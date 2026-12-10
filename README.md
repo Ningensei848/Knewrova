@@ -14,4 +14,4 @@
 2. [構成と更新手順](__Document/architecture.md)で親・子とSMBの管理範囲を確認する。
 3. 更新途中で困ったら、Git Bashで `bash .knewrova/knewrova doctor` を実行する。[復旧手順](__Document/recovery.md)
 
-共同作業のコミットでは、Gitに追加済みの内容を検査します。画像の移動、リンクの書換え、親から子への自動コミットは行いません。共有先へのpushは、管理手順にある明示コマンドを使います。
+管理者が Git アダプターを一度設定すると、利用者は Obsidian Git の自動コミット・自動 push または Commit-and-sync をそのまま使える。コミット前の添付退避、管轄する子の自動コミット、先行 push、上流同期を統合する。[自動同期の導入と制約](__Document/automatic-sync.md)
