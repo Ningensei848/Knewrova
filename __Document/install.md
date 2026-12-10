@@ -5,21 +5,16 @@
 管理者が共有先のACLを確認し、ベアを作る。Git for Windows と PowerShellを用意し、承認済みのKnewrovaの履歴と構成を搬入する。
 
 ```powershell
-git init --bare --shared R:/Knewrova.git
-git -C R:/Knewrova.git config receive.denyNonFastForwards true
-git -C R:/Knewrova.git config receive.denyDeletes true
+& ./.knewrova/knewrova.ps1 admin-init-bare -TopologyFile C:/approved/topology.json
 ```
 
-管理者による初期投入を済ませたらローカルへ clone する。承認済みの `.gitmodules` を確認してから対象の子を取得する。
+管理者による初期投入を済ませたら、承認済みの topology と .env を参照して clone する。
 
-```sh
-git clone -- R:/Knewrova.git Knewrova
-cd Knewrova
-git -c protocol.file.allow=always submodule update --init -- modules/obsidian-guide
-git config --local core.hooksPath .knewrova/hooks
+```powershell
+& ./.knewrova/knewrova.ps1 init -RepoRoot C:/Vault -CloneFrom R:/Knewrova.git -TopologyFile C:/approved/topology.json -EnvFile C:/approved/knewrova.env
 ```
 
-教材の子パスは登録済みの場合の例。既存の子も同じフックを使う場合は `& ./.knewrova/knewrova.ps1 install-hooks` を使う。ローカルの `.env` に `TEAM_REPO` を指定する。Windowsセットアップは以下の統合CLIを利用する。
+教材の子も承認済み topology に登録する。既存の子も同じフックを使う場合は `& ./.knewrova/knewrova.ps1 install-hooks` を使う。ローカルの `.env` に `TEAM_REPO` を指定する。Windowsセットアップは以下の統合CLIを利用する。
 
 個人用Vaultを作る場合は、Git Bashから新しい兄弟フォルダを作り、そちらをObsidianで開く。
 
@@ -31,7 +26,7 @@ bash .knewrova/knewrova init-personal "../個人 Vault"
 
 1. Obsidianを閉じ、個人ノート・添付・未コミット変更を別の場所にバックアップする。
 2. `MyWork/` を個人Vaultへコピーし、リンク先と添付も個人側で確認する。共有リポジトリやその履歴に個人ノートが既に入っている場合は共有管理者へ相談する。ignore は既に追跡されたファイルや過去のコミットを消さない。
-3. sparse-checkout を使う既存のコピーでは、更新後に `git sparse-checkout add .knewrova` で管理コマンドを展開する。次の作業前に `doctor` で親子の状態と `core.hooksPath` を確認する。リポジトリ外へコピーした旧フックが実行されている端末は、レビュー済みの作業コピーにあるフックへ切り替える。
+3. sparse-checkout を使う既存のコピーでは、更新後に `git sparse-checkout add .knewrova` で管理コマンドを展開する。更新直後、Obsidianを再起動する前に `& ./.knewrova/knewrova.ps1 doctor -Fix` を実行する。既知の旧 hooksPath（親と初期化済みの子）および旧ランチャーの .exe.paths を新パスへ移行する。未知の独自 hooksPath は上書きせず停止する。旧UIからの自動同期はこの移行完了まで停止しておく。
 4. `git config --global --show-origin --get-all protocol.file.allow` と `git config --global --show-origin --get-all safe.directory` で、過去に設けた許可を管理者と確認する。既存値を削除・変更する場合は、他のリポジトリへの影響も確認する。
 5. `git status --short --untracked-files=all` で、新しい ignore によって見えるようになった既存ファイルを確認する。共有へ登録するファイルを名前で指定してステージする。
 
@@ -77,7 +72,7 @@ bash .knewrova/knewrova init-personal "../個人 Vault"
 & ./.knewrova/knewrova.ps1 sync -RepoRoot C:/Vault
 ```
 
-既存のGit cloneでは -CloneFrom を省略可能。管理者が承認した topology は JSON オブジェクトで、例は次の通り。実在の端末・ユーザーの情報を公共リポジトリにコミットしない。
+既存のGit cloneでは -CloneFrom を省略可能。管理者が承認した topology は JSON オブジェクトで、例は次の通り。実在の端末・ユーザーの情報を公共リポジトリにコミットしない。user-map.example.json をひな型にする。
 
 ```json
 {
@@ -104,3 +99,15 @@ bash .knewrova/knewrova init-personal "../個人 Vault"
 ```
 
 初期 .obsidian は別途承認済みパッケージを配置する。init は .default.json から不足設定だけ生成し、プラグインは従来どおり承認済みマニフェストの完全なハッシュを検証する。-EnableAutomaticSync は Obsidian Git が導入済みのときのみ指定する。-ManualOnly はネイティブ起動が許可されない端末用で、自動同期を無効にして承認済み Git Bash の sync を使う。
+
+
+### 移行完了確認
+
+```powershell
+& ./.knewrova/knewrova.ps1 doctor
+& ./.knewrova/knewrova.ps1 doctor -Fix
+git config --local --get core.hooksPath
+git submodule foreach --recursive 'git config --local --get core.hooksPath'
+```
+
+すべてのフックパスがレビュー済みの `.knewrova/hooks` を指すことを確認する。既存のカスタムパスは管理者が別途確認し、管理下の hooksPath を設定する。ランチャーの .exe.paths が別の配布元の旧スクリプトを参照する場合も、管理者が検証済みの新しいインストールを行う。端末の構成ファイルはGitのコミットで自動更新されないため、実端末ごとに移行が必要。

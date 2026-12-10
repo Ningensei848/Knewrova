@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# Compatibility entrypoint for already configured Vaults.
-exec bash "$(dirname "$0")/../../knewrova-hooks/bin/$(basename "$0")" "$@"

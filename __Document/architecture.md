@@ -30,7 +30,18 @@ git commit -m "Adopt Obsidian work guide v1.1.0"
 管理者がコマンドから同じ経路を実行するときは、Git Bashで次を使う。
 
 ```sh
-bash .knewrova/knewrova -C . push origin main
+bash .knewrova/knewrova sync
 ```
 
 共有ベアの ACL と非 fast-forward・削除拒否を管理者が設定し、書き込みを行う端末はすべてアダプターへ移行する。古い子コミットの到達性は親送信前に確認する。
+
+
+## 管理プレーンの単一化
+
+- `.knewrova/knewrova.ps1`：Windows における初期化、診断、プラグイン配布、ベア作成。Git Bash の同期エンジンに委譲する。
+- `.knewrova/knewrova`：Obsidian Git のアダプターと Git Bash CLI。commit の前処理と push の前処理を実際の Git 操作より先に実行する。
+- `.knewrova/hooks/`：親と初期化済みの子の唯一のフック実装。フックは最終検証とクリーンな子の追従を担当。
+- `.knewrova/lib/`：ロック、画像・ジャーナル、子コミット、上流同期、Windows 共通・トポロジー処理。
+- `.git/knewrova-state/`：端末のジャーナルと排他状態。リポジトリで追跡しない。
+
+同期エンジンはローカルのパイプラインロックと、実際のpushの間だけ保持される送信先のOSロックを使う。別の子リポジトリのロックは別資源である。再入可能なのは同一プロセスツリーが保持する同一資源のみ。管理者が sidecar や hooksPath を修復するときは Obsidian を停止する。

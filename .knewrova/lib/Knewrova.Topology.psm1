@@ -370,6 +370,12 @@ function Sync-KnewrovaSubmodules([string]$Root,[hashtable]$Config,$Topology,[str
             Set-KnewrovaExactConfig $destination knewrova.childBranch $branch
             Set-KnewrovaExactConfig $destination knewrova.allowedRemote $target.Replace('\','/')
             Set-KnewrovaExactConfig $destination knewrova.allowMain true
+            # A submodule has its own local config; parent's identity does not
+            # automatically carry over to automatic child commits.
+            foreach ($key in @('user.name','user.email')) {
+                $identity=Read-KnewrovaGitValue -C $Root config --get $key
+                if ($identity) { Set-KnewrovaExactConfig $destination $key $identity }
+            }
         }
         Sync-KnewrovaSubmodules -Root $destination -Config $Config -Topology $Topology -Prefix "$fullPath/"
     }
@@ -450,10 +456,26 @@ function Sync-KnewrovaObsidianWorkspace([string]$Root,[hashtable]$Config,[string
         Sync-KnewrovaPlugins -RepoRoot $Root -settings $Config -ManifestSha256 $ManifestSha256 -DryRun:$DryRun -Y:$Y
     }
 }
+function Show-KnewrovaLockState([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    Assert-KnewrovaPlainItem $Path
+    try {
+        $handle=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
+        try { Write-Host "Lock file reusable (no active handle): $Path" } finally { $handle.Dispose() }
+    } catch [IO.IOException] { Write-Warning "Lock busy or unavailable: $Path" }
+}
 function Invoke-KnewrovaDoctor([string]$Root,[string]$GitExe,[string]$BashExe,[switch]$Fix) {
     Invoke-KnewrovaBashEntry $GitExe $BashExe (Join-Path $PSScriptRoot '../knewrova') @('doctor',$Root)
     if ($LASTEXITCODE) { throw 'Git diagnostics failed.' }
     $state=Join-Path (Invoke-KnewrovaGit -C $Root rev-parse --absolute-git-dir) 'knewrova-state'
+    Show-KnewrovaLockState (Join-Path $state 'pipeline.lock')
+    if (@(Invoke-KnewrovaGit -C $Root remote) -contains 'origin') {
+        $urls=@(Invoke-KnewrovaGit -C $Root remote get-url --push --all origin)
+        if ($urls.Count -eq 1) {
+            try { $bare=Resolve-KnewrovaLocalPath $urls[0]; Show-KnewrovaLockState (Join-Path $bare 'knewrova-push.lock') }
+            catch { Write-Warning "Origin lock not inspectable: $_" }
+        }
+    }
     if (Test-Path -LiteralPath (Join-Path $state 'media-pending.json')) { Write-Warning 'Pending media journal. Preserve the workspace; retry the adapter after reviewing recovery.md.' }
     if ($Fix) {
         Set-KnewrovaHooks -Root $Root
@@ -470,6 +492,8 @@ function Invoke-KnewrovaDoctor([string]$Root,[string]$GitExe,[string]$BashExe,[s
                     if ($old -eq [IO.Path]::GetFullPath($expected)) {
                         $lines[2]=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../knewrova')).ProviderPath
                         Write-KnewrovaAtomicText $file.FullName (($lines -join "`n")+"`n")
+                    } elseif ($old -ne [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../knewrova'))) {
+                        Write-Warning "Unrecognized launcher path; review and reinstall before resuming: $($file.FullName)"
                     }
                 }
             }

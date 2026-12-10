@@ -16,9 +16,16 @@ source "$LIB_DIR/upstream.sh"
 # CLI commands are separate from the Git adapter's ordinary argument contract.
 case ${1:-} in
   doctor)
+    if [[ ${2:-} == --fix ]]; then
+      ps=$(command -v powershell.exe || command -v pwsh.exe) || die 'Windows migration requires approved PowerShell. Read __Document/install.md.'
+      target=$(g -C "${3:-.}" rev-parse --show-toplevel)
+      exec "$ps" -NoProfile -NonInteractive -File "$(dirname "$SELF")/knewrova.ps1" doctor -Fix -RepoRoot "$target"
+    fi
     export GIT_OPTIONAL_LOCKS=0
     root=$(git -C "${2:-.}" rev-parse --show-toplevel)
     cd "$root"
+    g --version
+    command -v perl >/dev/null || log "Perl unavailable: image processing cannot run."
     git status --short --branch
     if ! git symbolic-ref -q HEAD >/dev/null; then printf '%s\n' 'Parent HEAD is detached.'; fi
     if [[ -n $(git ls-files -u) ]]; then printf '%s\n' 'Unresolved index entries are present.'; fi
