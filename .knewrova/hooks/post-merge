@@ -1,2 +1,2 @@
 #!/bin/sh
-exec "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/knewrova" hook-post-merge "$@"
+exec "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/sync.sh" hook-post-merge "$@"

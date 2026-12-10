@@ -386,7 +386,7 @@ internal static class Launcher
 }
 '@
 Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $exe -OutputType ConsoleApplication
-$adapter = Join-Path $PSScriptRoot 'knewrova'
+$adapter = Join-Path $PSScriptRoot 'sync.sh'
 $adapter = (Resolve-Path -LiteralPath $adapter).ProviderPath
 [IO.File]::WriteAllLines("$exe.paths", @($GitExe,$BashExe,$adapter), (New-Object Text.UTF8Encoding($false)))
 & $exe --version
@@ -394,7 +394,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Git adapter self-test failed.' }
 $launcherAvailable = $true
 } catch {
     Write-Warning "Native launcher unavailable: $_. No execution-policy bypass will be attempted."
-    Write-Warning "Approved manual fallback: bash .knewrova/knewrova sync"
+    Write-Warning "Approved manual fallback: bash .knewrova/sync.sh sync"
 }
 $settings = @{
     updateSubmodules = $false
@@ -636,7 +636,7 @@ function Initialize-Workspace([string]$Root,[hashtable]$Config,$Topology,[string
     if ($Config['GIT_USER_NAME']) { Set-GitConfig $Root user.name $Config['GIT_USER_NAME'] }
     if ($Config['GIT_USER_EMAIL']) { Set-GitConfig $Root user.email $Config['GIT_USER_EMAIL'] }
     if ($Topology.sparsePaths) {
-        $paths=@('.knewrova','Templates','Attachments')
+        $paths=@('.knewrova','__Templates','__Attachments')
         foreach ($path in @($Topology.sparsePaths)) { Assert-RelativePath $path; $paths+=$path }
         $paths=@($paths | Sort-Object -Unique)
         $current=@()
@@ -679,11 +679,11 @@ function Sync-Obsidian([string]$Root,[hashtable]$Config,[string]$ManifestSha256,
         if (-not $DryRun) { Write-AtomicText $target $content }
     }
     $layout=[ordered]@{
-        'app.json'=@{attachmentFolderPath='Attachments'}
-        'templates.json'=@{folder='Templates'}
+        'app.json'=@{attachmentFolderPath='__Attachments'}
+        'templates.json'=@{folder='__Templates'}
     }
     if (Test-Path -LiteralPath (Join-Path $obs 'plugins/templater-obsidian') -PathType Container) {
-        $layout['plugins/templater-obsidian/data.json']=@{templates_folder='Templates';user_scripts_folder='Templates'}
+        $layout['plugins/templater-obsidian/data.json']=@{templates_folder='__Templates';user_scripts_folder='__Templates'}
     }
     foreach ($entry in $layout.GetEnumerator()) {
         $target=Join-Path $obs $entry.Key
@@ -712,7 +712,7 @@ function Show-LockState([string]$Path) {
     } catch [IO.IOException] { Write-Warning "Lock busy or unavailable: $Path" }
 }
 function Invoke-Doctor([string]$Root,[string]$GitExe,[string]$BashExe,[switch]$Fix) {
-    Run-Adapter $GitExe $BashExe (Join-Path $PSScriptRoot 'knewrova') @('doctor',$Root)
+    Run-Adapter $GitExe $BashExe (Join-Path $PSScriptRoot 'sync.sh') @('doctor',$Root)
     $state=Join-Path (Run-Git -C $Root rev-parse --absolute-git-dir) 'knewrova-state'
     Show-LockState (Join-Path $state 'pipeline.lock')
     if (@(Run-Git -C $Root remote) -contains 'origin') {
@@ -799,10 +799,10 @@ switch ($Command) {
     'admin-init-bare' { Initialize-Bares -Topology $topology -Root $RepoRoot -DryRun:$DryRun }
     'sync' {
         if ($DryRun) { throw 'sync is an explicit apply operation.' }
-        Run-Adapter $GitExe $BashExe (Join-Path $PSScriptRoot 'knewrova') @('sync',$RepoRoot)
+        Run-Adapter $GitExe $BashExe (Join-Path $PSScriptRoot 'sync.sh') @('sync',$RepoRoot)
     }
     'init-personal' {
         if (-not $PersonalPath -or $DryRun) { throw 'Specify a new -PersonalPath outside the shared clone.' }
-        Run-Adapter $GitExe $BashExe (Join-Path $PSScriptRoot 'knewrova') @('init-personal',$PersonalPath)
+        Run-Adapter $GitExe $BashExe (Join-Path $PSScriptRoot 'sync.sh') @('init-personal',$PersonalPath)
     }
 }

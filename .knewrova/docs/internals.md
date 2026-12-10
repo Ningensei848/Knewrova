@@ -8,7 +8,7 @@
 
 | 入口 | 責務 |
 | --- | --- |
-| Gitアダプター | 標準Git引数・入出力を保持し、commit/push/pull/mergeの前後に同期を制御 |
+| Gitアダプター（`sync.sh`） | 標準Git引数・入出力を保持し、commit/push/pull/mergeの前後に同期を制御 |
 | commit前処理 | 安定したステージ済みノートと画像を検査、WALとSHA-256で退避、管轄子のcommitを先に準備 |
 | pre-commit | indexを読むだけ。個人領域と既定10MiB以上の添付を拒否 |
 | push前処理 | ローカルパイプラインを排他。クリーン時にupstreamと送信先のrefを統合し、競合はabort。子のgitlinkを全送信コミットに対して確認し、未公開の管轄子を先行push |

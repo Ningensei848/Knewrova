@@ -9,6 +9,6 @@
 *.pdf binary
 *.zip binary
 *.exe binary
-/.knewrova/knewrova text eol=lf
+/.knewrova/sync.sh text eol=lf
 /.knewrova/hooks/* text eol=lf
 /.github export-ignore

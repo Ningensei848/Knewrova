@@ -63,20 +63,20 @@ git restore --staged MyWork/secret.md
 test "$(cat MyWork/secret.md)" = private
 
 index=$(git hash-object .git/index)
-bash "$root/.knewrova/knewrova" doctor > "$tmp/doctor.txt"
+bash "$root/.knewrova/sync.sh" doctor > "$tmp/doctor.txt"
 grep -F 'Shared/子 モジュール' "$tmp/doctor.txt" >/dev/null
 test "$(git hash-object .git/index)" = "$index"
-reject bash "$root/.knewrova/knewrova" init-personal './nested'
-bash "$root/.knewrova/knewrova" init-personal '../個人 Vault'
+reject bash "$root/.knewrova/sync.sh" init-personal './nested'
+bash "$root/.knewrova/sync.sh" init-personal '../個人 Vault'
 test -d '../個人 Vault/MyWork/Daily'
 test ! -e '../個人 Vault/.git'
-reject bash "$root/.knewrova/knewrova" init-personal '../個人 Vault'
+reject bash "$root/.knewrova/sync.sh" init-personal '../個人 Vault'
 
 printf '%s\n' 'Hook, staging, submodule, doctor and personal Vault checks passed.'
 )
 fi
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
-adapter="$root/.knewrova/knewrova"
+adapter="$root/.knewrova/sync.sh"
 hooks="$root/.knewrova/hooks"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -106,8 +106,8 @@ printf 'initial\n' > "$repo/topic.md"
 g add topic.md
 kg commit -qm initial
 kg push -u origin main
-mkdir -p "$repo/Attachments"
-image='Attachments/会議資料 (最終).png'
+mkdir -p "$repo/__Attachments"
+image='__Attachments/会議資料 (最終).png'
 printf '0123456789abcdefghijklmnopqrstuvwxyz' > "$repo/$image"
 printf '![[会議資料 (最終).png|400]]\n[[ファイル#見出し|別名]]\n' > "$repo/会議.md"
 g add -- "$image" '会議.md'
@@ -156,21 +156,21 @@ g add '編集中.md'
 kg commit -qm finished-edit
 grep -F 'file:///' "$repo/編集中.md"
 # Standard Markdown paths retain alt text and code examples.
-standard='Attachments/標準 (画像).png'
+standard='__Attachments/標準 (画像).png'
 printf '1234' > "$repo/$standard"
 cat > "$repo/standard.md" <<'MD'
-![description](<Attachments/標準 (画像).png>)
+![description](<__Attachments/標準 (画像).png>)
 ```md
-![example](<Attachments/標準 (画像).png>)
+![example](<__Attachments/標準 (画像).png>)
 ```
-`![inline](<Attachments/標準 (画像).png>)`
+`![inline](<__Attachments/標準 (画像).png>)`
 ![external](https://example.invalid/img.png)
 MD
 g add -- "$standard" standard.md
 kg commit -qm standard-media
 grep -F '![description](<file:///' "$repo/standard.md"
-grep -F '![example](<Attachments/標準 (画像).png>)' "$repo/standard.md"
-grep -F '`![inline](<Attachments/標準 (画像).png>)`' "$repo/standard.md"
+grep -F '![example](<__Attachments/標準 (画像).png>)' "$repo/standard.md"
+grep -F '`![inline](<__Attachments/標準 (画像).png>)`' "$repo/standard.md"
 grep -F '![external](https://example.invalid/img.png)' "$repo/standard.md"
 test -f "$repo/$standard"
 g ls-files --error-unmatch "$standard" >/dev/null
