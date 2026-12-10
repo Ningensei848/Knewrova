@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+LIB_DIR="$(cd -- "$(dirname -- "$0")/../lib" && pwd -P)"
+REAL_GIT=${KNEWROVA_REAL_GIT:-$(command -v git)}
+source "$LIB_DIR/core.sh"
+repo=$(g rev-parse --show-toplevel)
+super=$(g rev-parse --show-superproject-working-tree)
+policy_root=${super:-$repo}
+# The actual Git push destination is authenticated against the local allowlist
+# and the lock held by the adapter. This is a client-side policy; SMB ACLs
+# remain the authorization boundary.
+destination=$(local_path "$2") || die 'Unapproved or unavailable push destination.'
+approved=false
+while IFS= read -r value; do
+  [[ -n $value ]] || continue
+  allowed=$(local_path "$value" 2>/dev/null) || continue
+  [[ $destination == "$allowed" ]] && approved=true
+done < <(cg "$repo" config --local --get-all knewrova.allowedRemote || true)
+owner=${USERPROFILE:-}; owner=${owner//\\//}; owner=${owner##*/}
+owner_allowed=false
+if [[ -n $owner ]]; then
+  for value in "R:/UsersVault/$owner.git" "R:/Submodule/Shared/User/$owner.git" "R:/Submodule/Shared/Project/$owner.git"; do
+    allowed=$(local_path "$value" 2>/dev/null) || continue
+    [[ $destination == "$allowed" ]] && owner_allowed=true
+  done
+fi
+team=$(dotenv "$policy_root" TEAM_REPO)
+if [[ -n $team ]]; then
+  allowed=$(local_path "$team" 2>/dev/null || true)
+  [[ $destination == "$allowed" ]] && approved=true
+fi
+$approved || $owner_allowed || die 'Push destination is not in the approved allowlist.'
+if [[ $(config "$policy_root" knewrova.pipeline false) == true ]]; then
+  [[ ${KNEWROVA_PIPELINE_ACTIVE:-} == 1 && $(local_path "${KNEWROVA_LOCKED_REMOTE:-}" 2>/dev/null || true) == "$destination" ]] ||
+    die 'Use the configured Knewrova Git adapter for this shared repository.'
+fi
+while read -r local_ref local_sha remote_ref remote_sha extra; do
+  [[ -z $extra && $local_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $remote_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $remote_ref == refs/* ]] || die 'Malformed push update.'
+  [[ ! $local_sha =~ ^0+$ ]] || die 'Deleting shared refs is not allowed.'
+  if [[ $remote_ref == refs/heads/main ]] && ! $owner_allowed; then
+    # Explicit repository-local allowlist grants only that exact destination.
+    [[ $(config "$repo" knewrova.allowMain false) == true || ${destination##*/} == "$owner.git" ]] || die 'Main is reserved for the designated owner.'
+  fi
+done

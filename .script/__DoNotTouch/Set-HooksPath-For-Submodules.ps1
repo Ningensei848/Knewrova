@@ -1,5 +1,5 @@
 ﻿# Set-HooksPath-For-Submodules.ps1 (DryRun対応版 / Portable Git 対応 / 相対パス計算修正)
-# 親の .script\__DoNotTouch\hooks を、親＋全サブモジュールの hooksPath に登録する
+# 親の .script\knewrova-hooks\bin を、親＋全サブモジュールの hooksPath に登録する
 # 実行場所: 親リポジトリのワークツリーのルート
 [CmdletBinding()]
 param(
@@ -167,8 +167,8 @@ if (-not $superRoot) {
     exit 1
 }
 
-# hooks ディレクトリの絶対パス（親の .script\__DoNotTouch\hooks）
-$hooksDir = Join-Path $superRoot '.script\__DoNotTouch\hooks'
+# hooks ディレクトリの絶対パス（親の .script\knewrova-hooks\bin）
+$hooksDir = Join-Path $superRoot '.script\knewrova-hooks\bin'
 if (-not (Test-Path -LiteralPath $hooksDir)) {
     Write-Host ("ERROR: hooks ディレクトリが見つかりません: {0}" -f $hooksDir) -ForegroundColor Red
     exit 1
@@ -216,5 +216,5 @@ foreach ($sub in $subRoots) {
 if ($DryRun) {
     Write-Host "DRY-RUN完了: 親＋全サブモジュールに対して、core.hooksPath を設定した場合の内容を表示しました（書き込みなし）。" -ForegroundColor Cyan
 } else {
-    Write-Host "完了: 親＋全サブモジュールの hooksPath (.git/config) に .script\__DoNotTouch\hooks を登録しました。" -ForegroundColor Cyan
+    Write-Host "完了: 親＋全サブモジュールの hooksPath (.git/config) に .script\knewrova-hooks\bin を登録しました。" -ForegroundColor Cyan
 }

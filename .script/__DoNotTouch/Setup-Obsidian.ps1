@@ -42,7 +42,10 @@ param(
     [switch]$PickFolder,
     [switch]$Force,
     [switch]$Backup,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$EnableAutomaticSync,
+    [string]$ObsidianCli,
+    [string]$VaultId
 )
 
 # -----------------------------
@@ -232,6 +235,10 @@ try {
 
     Initialize-DefaultJsons -ObsRoot $obsidianRoot -Force:$Force -Backup:$Backup -DryRun:$DryRun -VaultRoot:$vaultRoot
 
+    if ($EnableAutomaticSync -and -not $DryRun) {
+        $installer = Join-Path $PSScriptRoot '../knewrova-hooks/install.ps1'
+        & $installer -RepoRoot $vaultRoot -ObsidianCli $ObsidianCli -VaultId $VaultId
+    }
     exit 0
 } catch {
     Write-Error $_.Exception.Message

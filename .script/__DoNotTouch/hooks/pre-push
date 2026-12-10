@@ -1,12 +1,3 @@
-#!/bin/sh
-# Pass Git's ref list to the destination policy once.
-set -eu
-hook_dir=$(dirname "$0")
-if command -v pwsh >/dev/null 2>&1; then
-  exec pwsh -NoLogo -NoProfile -File "$hook_dir/Pre-Push.ps1" "$@"
-fi
-if command -v powershell >/dev/null 2>&1; then
-  exec powershell -NoLogo -NoProfile -File "$hook_dir/Pre-Push.ps1" "$@"
-fi
-printf '%s\n' 'pre-push: PowerShell is required for the destination policy.' >&2
-exit 127
+#!/usr/bin/env bash
+# Compatibility entrypoint for already configured Vaults.
+exec bash "$(dirname "$0")/../../knewrova-hooks/bin/$(basename "$0")" "$@"
