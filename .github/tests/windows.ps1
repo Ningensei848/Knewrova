@@ -42,7 +42,7 @@ try {
     $app=Get-Content (Join-Path $vault '.obsidian/app.json') -Raw | ConvertFrom-Json
     $tpl=Get-Content (Join-Path $vault '.obsidian/templates.json') -Raw | ConvertFrom-Json
     $tp=Get-Content (Join-Path $templater 'data.json') -Raw | ConvertFrom-Json
-    if ($app.attachmentFolderPath -ne 'Attachments' -or -not $app.alwaysUpdateLinks -or $tpl.folder -ne 'Templates' -or $tp.templates_folder -ne 'Templates' -or $tp.user_scripts_folder -ne 'Templates' -or -not $tp.personal) { throw 'Vault layout configuration failed.' }
+    if ($app.attachmentFolderPath -ne '__Attachments' -or -not $app.alwaysUpdateLinks -or $tpl.folder -ne '__Templates' -or $tp.templates_folder -ne '__Templates' -or $tp.user_scripts_folder -ne '__Templates' -or -not $tp.personal) { throw 'Vault layout configuration failed.' }
     if ((Get-Content -LiteralPath (Join-Path $local 'main.js')) -ne '// approved fixture') { throw 'Installation did not apply.' }
     if ((Get-Content -LiteralPath (Join-Path $local 'data.json')) -ne '{"personal":true}') { throw 'Local settings were lost.' }
     $backup = @(Get-ChildItem -LiteralPath (Join-Path $vault '.obsidian') -Filter 'knewrova-backup-*')
@@ -81,7 +81,7 @@ try {
     Invoke-KnewrovaGit -C $client config knewrova.allowedRemote $bare
     Invoke-KnewrovaGit -C $client config knewrova.allowMain true
     $bash = Join-Path (Split-Path -Parent (Split-Path -Parent (Get-Command git.exe).Source)) 'bin/bash.exe'
-    $adapter = Join-Path $root '.knewrova/knewrova'
+    $adapter = Join-Path $root '.knewrova/sync.sh'
     $first = Open-KnewrovaLock (Join-Path $bare 'knewrova-push.lock')
     try {
         $declined = $false
@@ -116,6 +116,8 @@ try {
     if ((Invoke-KnewrovaGit -C $parentBare rev-parse HEAD) -ne $initialParent) { throw 'Bare provisioning rewrote history.' }
     & $cli init -RepoRoot $clone -CloneFrom $parentBare -TopologyFile $map -EnvFile $envFile
     $child=Join-Path $clone 'Shared/Child'
+    $sparse=@(Invoke-KnewrovaGit -C $clone sparse-checkout list)
+    if ($sparse -notcontains '__Templates' -or $sparse -notcontains '__Attachments') { throw 'Sparse checkout is missing the visible system folders.' }
     $gitlink=Invoke-KnewrovaGit -C $clone write-tree
     $childHead=Invoke-KnewrovaGit -C $child rev-parse HEAD
     if ((Invoke-KnewrovaGit -C $child config --local user.name) -ne 'Tester' -or
@@ -157,6 +159,8 @@ try {
     Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir 'data.json') -Value '{"other":true}'
     & (Join-Path $root '.knewrova/knewrova.ps1') install-hooks -EnableAutomaticSync -RepoRoot $temp -GitExe $git
     $exe = Join-Path $temp '.obsidian/knewrova/knewrova-git.exe'
+    $paths=[IO.File]::ReadAllLines("$exe.paths")
+    if ($paths.Count -ne 3 -or [IO.Path]::GetFullPath($paths[2]) -ne [IO.Path]::GetFullPath((Join-Path $root '.knewrova/sync.sh'))) { throw 'Launcher points to the wrong adapter.' }
     $version = & $exe --version
     if ($LASTEXITCODE -or ($version -join ' ') -notmatch '^git version ') { throw 'Adapter output was not forwarded.' }
     $settings = Get-Content -Raw -LiteralPath (Join-Path $dir 'data.json') | ConvertFrom-Json

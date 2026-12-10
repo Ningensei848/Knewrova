@@ -173,8 +173,8 @@ exit unless grep {/\.md$/i} @staged;
 my @tracked = lines0('ls-files','--cached','-z');
 my %paths = map { $_ => 1 } (@tracked, lines0('ls-files','--others','--exclude-standard','-z'));
 # A previously offloaded, locally retained image can be referenced again.
-if (-d 'Attachments') {
-    find({no_chdir=>1,wanted=>sub { $paths{$File::Find::name}=1 if image_path($File::Find::name) && plain_file($File::Find::name); }}, 'Attachments');
+if (-d '__Attachments') {
+    find({no_chdir=>1,wanted=>sub { $paths{$File::Find::name}=1 if image_path($File::Find::name) && plain_file($File::Find::name); }}, '__Attachments');
 }
 my %images;
 for my $p (sort keys %paths) {
