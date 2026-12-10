@@ -167,6 +167,7 @@ recover();
 exit if defined $ENV{KNEWROVA_RECOVER_ONLY};
 exit unless length($share // '');
 my @staged = lines0('diff','--cached','--name-only','--diff-filter=ACM','-z','--');
+exit unless grep {/\.md$/i} @staged;
 my @tracked = lines0('ls-files','--cached','-z');
 my %paths = map { $_ => 1 } (@tracked, lines0('ls-files','--others','--exclude-standard','-z'));
 # A previously offloaded, locally retained image can be referenced again.

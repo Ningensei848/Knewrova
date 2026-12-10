@@ -38,6 +38,10 @@ internal static class Launcher
         {
             string[] paths = File.ReadAllLines(Assembly.GetExecutingAssembly().Location + ".paths", Encoding.UTF8);
             if (paths.Length != 3) throw new InvalidDataException("Expected the Git, Bash and adapter paths.");
+            // .NET Framework creates its StandardInput writer with
+            // Console.InputEncoding. Suppress an extra UTF-8 preamble on
+            // the native pipe; the caller's bytes are forwarded separately.
+            Console.InputEncoding = new UTF8Encoding(false);
             var start = new ProcessStartInfo();
             bool managed = IsPipelineCommand(args);
             start.FileName = managed ? paths[1] : paths[0];

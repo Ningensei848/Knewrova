@@ -51,6 +51,12 @@ state=$(g rev-parse --absolute-git-dir)/knewrova-state
 perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 journal=$(find "$state" -name 'media-complete-*' | head -1)
 cp "$journal" "$state/media-pending.json"
+cp "$repo/会議.md" "$tmp/rewritten.md"
+printf 'new Obsidian edit\n' >> "$repo/会議.md"
+reject env KNEWROVA_RECOVER_ONLY=1 perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
+grep -F 'new Obsidian edit' "$repo/会議.md"
+test -f "$state/media-pending.json"
+cp "$tmp/rewritten.md" "$repo/会議.md"
 KNEWROVA_RECOVER_ONLY=1 perl "$root/.script/knewrova-hooks/lib/media.pl" "$KNEWROVA_REAL_GIT" "$repo" "$state" "$tmp/media" 0
 test "$(g write-tree)" = "$index"
 grep -F '![[会議資料 (最終).png|400]]' "$repo/会議.md"
@@ -120,6 +126,23 @@ git -C "$tmp/other work" commit -qm other
 git -C "$tmp/other work" push -q origin main
 kg push
 test "$(cat "$repo/other.md")" = 'other team work'
+# A remote parent can adopt a newer child. Clean child branches fast-forward
+# without detaching when the adapter merges that parent snapshot.
+git -C "$tmp/child source" pull -q --ff-only origin main
+printf 'child from another client\n' > "$tmp/child source/another.md"
+git -C "$tmp/child source" add another.md
+git -C "$tmp/child source" commit -qm 'advance child'
+git -C "$tmp/child source" push -q origin main
+git -C "$tmp/other work" -c protocol.file.allow=always submodule update --init -q
+git -C "$tmp/other work/Shared/子" fetch -q origin
+git -C "$tmp/other work/Shared/子" checkout --detach -q origin/main
+git -C "$tmp/other work" add -- 'Shared/子'
+git -C "$tmp/other work" commit -qm 'adopt child'
+git -C "$tmp/other work" push -q origin main
+kg push
+test "$(git -C "$child" symbolic-ref --short HEAD)" = main
+test "$(cat "$child/another.md")" = 'child from another client'
+
 # An upstream merge conflict aborts without touching the clean local snapshot.
 upstream="$tmp/upstream.git"
 git clone --bare -q "$bare" "$upstream"

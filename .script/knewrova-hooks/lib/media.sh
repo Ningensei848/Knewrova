@@ -12,6 +12,7 @@ prepare_media() {
     fi
   fi
   share=${share//\\//}
+  [[ -z $share || $share == /* || $share =~ ^[A-Za-z]:/ ]] || die "Media root must be an absolute path."
   age=$(config "$root" knewrova.mediaQuietSeconds 5)
   [[ $age =~ ^[0-9]+$ ]] || die 'Invalid media quiet interval.'
   (cd "$root" && perl "$LIB_DIR/media.pl" "$REAL_GIT" "$root" "$state" "$share" "$age")
