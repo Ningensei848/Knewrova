@@ -15,3 +15,9 @@ Git Bashで `bash .knewrova/knewrova doctor` を実行する。端末のファ�
 共有ベアに取引の中断や破損が疑われる場合は書き込みを止め、管理者がバックアップと `git fsck --full` の結果を確認する。
 
 画像変換が中断した場合、次回のアダプター実行は Git ディレクトリの `knewrova-state/media-pending.json` を検査する。作業ツリーと index が記録した内容に一致するときだけ復旧する。新しい編集を検出した場合はその場で停止し、ジャーナルを保持する。完了済みの `media-complete-*` にも変換前の内容が残る。
+
+## FAQ: `fatal: transport 'file' not allowed`
+
+承認済みの共有フォルダのローカルリポジトリであることを確認してから、対象操作に限り
+`git -c protocol.file.allow=always submodule update --init --recursive` を実行してください。
+URL を一つずつ確認し、グローバル設定で file transport を許可しないでください。
