@@ -12,6 +12,8 @@ try {
     Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir 'data.json') -Value '{"other":true}'
     & (Join-Path $root '.script/knewrova-hooks/install.ps1') -RepoRoot $temp -GitExe $git
     $exe = Join-Path $temp '.obsidian/knewrova/knewrova-git.exe'
+    $version = & $exe --version
+    if ($LASTEXITCODE -or ($version -join ' ') -notmatch '^git version ') { throw 'Adapter output was not forwarded.' }
     $settings = Get-Content -Raw -LiteralPath (Join-Path $dir 'data.json') | ConvertFrom-Json
     if ($settings.updateSubmodules -or -not $settings.other -or $settings.autoPushInterval -ne 20) { throw 'Settings were not merged.' }
     # The adapter configuration is repository-local. Use a test repo with its
@@ -21,6 +23,12 @@ try {
     if ($LASTEXITCODE) { throw 'Launcher commit failed.' }
     $message = & $git -C $temp log -1 --format=%s
     if ($message -ne 'message with spaces') { throw 'Arguments were not forwarded.' }
+    $head = & $exe -C $temp rev-parse HEAD
+    if ($head -ne (& $git -C $temp rev-parse HEAD)) { throw 'Adapter output differs from Git.' }
+    $payload = 'data with spaces'
+    $actual = $payload | & $exe -C $temp hash-object --stdin
+    $expected = $payload | & $git -C $temp hash-object --stdin
+    if ($actual -ne $expected) { throw 'Adapter input differs from Git.' }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }

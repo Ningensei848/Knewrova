@@ -23,8 +23,13 @@ try {
     $start.Arguments = ($arguments | ForEach-Object { Quote-Argument $_ }) -join ' '
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
     $process = [Diagnostics.Process]::Start($start)
+    $stdout = $process.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput())
+    $stderr = $process.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError())
     $process.WaitForExit()
+    [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($stdout,$stderr))
     exit $process.ExitCode
 } finally {
     $handle.Dispose()
